@@ -82,7 +82,7 @@ sh setup.sh
 | 입력 | 하는 일 |
 |---|---|
 | `/interview [대상]` | 기능·설계를 결정 트리로 끝까지 정렬한다. 질문마다 추천 답을 붙이고, 확정된 용어·결정은 프로젝트 문서에 남긴다. 이해가 맞았다고 확인하기 전에는 구현하지 않는다. |
-| `/arch-review [범위]` | 다음 변경을 어렵게 만드는 구조 마찰(얕은 모듈·소유 경계 누수·테스트하기 어려운 곳)을 찾아 후보만 보고한다. 코드는 사용자가 고른 후보만 이후에 고친다. |
+| `/arch-review [범위]` | 다음 변경을 어렵게 만드는 구조 마찰(얕은 모듈·소유 경계 누수·같은 지식의 중복 구현·테스트하기 어려운 곳)을 찾아 후보만 보고한다. 코드는 사용자가 고른 후보만 이후에 고친다. |
 | `/project-map`, `/project-map status` | 프로젝트 책임·상태·할 일 지도를 만들거나 갱신한다. `status`는 읽기 전용. 기준은 [프로젝트 지도와 작업 동기화](okf/project-navigation.md)와 [화면 설계](okf/project-map-design.md). |
 | `/cleanup`, `/cleanup preview`, `/cleanup all` | 작업 산출물을 목록·승인 기반으로 정리한다. `all`은 탐색 확대일 뿐 전체 삭제 승인이 아니다. 정본은 [`commands/cleanup.md`](commands/cleanup.md). |
 | `/skill:knowledge-sync` | 원격에 푸시된 지식·설정을 로컬 작업과 로컬 지식을 지키며 병합하고 setup을 실행한다. push·rebase는 하지 않는다. |
