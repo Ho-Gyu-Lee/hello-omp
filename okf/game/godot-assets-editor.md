@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: Godot 에셋 팩·렌더 정밀도와 에디터 미리보기
-description: 표시·충돌·정렬 계약의 분리(y-sort와 z_index), 4.7.2 TileMapLayer 원점·정렬 Y, Compatibility 데이터 텍스처 정밀도와 텍스처 압축·메모리 집계, 렌더 직전 콜백 스레드, 비저장 미리보기 규칙입니다.
+description: 표시·충돌·정렬 계약의 분리(y-sort와 z_index), 4.7.2 TileMapLayer 원점·정렬 Y, 같은 캔버스 일부만 그리는 SubViewport, Compatibility 데이터 텍스처 정밀도와 텍스처 압축·메모리 집계, 렌더 직전 콜백 스레드, 비저장 미리보기 규칙입니다.
 tags: [game, godot, cpp, assets, tilemap, rendering, editor]
 timestamp: 2026-11-13T00:00:00Z
 ---
@@ -22,6 +22,7 @@ Y 정렬은 같은 `z_index`의 노드끼리만 적용되므로([CanvasItem](htt
 
 - **아이소메트릭 원점:** 변형 없는 타일 그리기 시작점은 셀 위치 기준 `−texture_size/2 − texture_origin`입니다(`scene/2d/tile_map_layer.cpp` L2768-L2769). 원본에서 셀 중심에 맞출 지면 기준 픽셀이 좌상단 기준 `anchor`이면 `texture_origin = anchor − texture_size/2`이고 양수 y는 그림을 위로 올립니다. 팩의 origin 값을 크기가 같은 다른 타일에 일반화하지 않고 transpose/flip 경로는 따로 대조합니다.
 - **y-sort quadrant:** y-sorted `TileMapLayer`는 같은 정렬 Y의 셀을 quadrant CanvasItem으로 묶고 그 원점을 `MODEL_MATRIX`에 전달합니다. 정렬 Y만 필요한 셰이더는 이 값을 쓸 수 있으며 `texture_origin`으로 올라간 그림 픽셀 Y와 지면 정렬 Y를 혼동하지 않습니다. 근사 동률·삽입 순서(`servers/rendering/renderer_canvas_cull.h`)는 실제 GPU 픽셀로 검사합니다.
+- **같은 캔버스의 일부만 그리는 SubViewport (macOS Compatibility 실측, 2026-11-27):** `SubViewport.world_2d`에 본 화면의 `World2D`를 넣고 `canvas_cull_mask`를 한 비트로 두면, 그 비트를 켜지 않은 바닥 레이어가 빠진 마스크가 나왔습니다. `visibility_layer`는 상속되지 않고 컬링은 비트가 없는 항목에서 그 하위 트리 전체를 건너뛰므로(`servers/rendering/renderer_canvas_cull.cpp` L311-L313), 마스크에 넣을 물체는 자신과 렌더링 부모 체인의 CanvasItem 조상, 함께 그릴 자식에 그 비트를 켜야 하고 비트를 켠 조상 자신의 그림도 마스크에 들어갑니다. `top_level` 항목은 렌더링 부모가 없어(`scene/main/canvas_item.cpp` `_enter_canvas`) 씬 트리 조상의 비트와 무관합니다. `canvas_transform`은 SubViewport를 트리에 넣은 뒤 대입해야 하며, 그 전에 대입하면 `viewport_set_canvas_transform`이 `!viewport->canvas_map.has(p_canvas)` 오류를 내고 적용되지 않습니다. 공유 캔버스를 다시 그리므로 노드에 붙인 머티리얼 효과도 마스크에 함께 그려집니다. 마스크에서 빼야 할 표시는 그 비트가 없는 별도 자식 노드로 둡니다.
 - **Compatibility 데이터 텍스처:** GLES3 경로는 float-linear 지원이 없으면 RF/RGBAF를 half-float로 변환할 수 있으므로(`drivers/gles3/storage/texture_storage.cpp`) 큰 좌표·정렬 깊이를 보존할 데이터에 요청 형식만 믿지 않습니다. RGBA8로 인코딩하면 색공간 변환·필터링을 끄고 binary32 복원을 실제 셰이더에서 검증하며, `Image::set_pixel`의 RGBA8 저장은 채널×255를 절삭하므로(`core/io/image.cpp`) raw byte를 씁니다.
 - **Compatibility 텍스처 압축·메모리 집계 (macOS OpenGL 4.1):** 데스크톱 GL은 `etc2_supported=false`이고 BPTC·ASTC는 확장에 의존하므로(`drivers/gles3/storage/config.cpp`) 이 경로에서 BC7·ETC2·ASTC 텍스처는 RGBA8로 풀려 4배로 상주하고 BC3만 압축 상태로 올라갔습니다. 엔진 집계 `RENDERING_INFO_TEXTURE_MEM_USED`는 밉맵 없는 RGBA8을 밉맵 포함 크기로 세고(`texture_storage.cpp` `texture_2d_initialize`) 풀린 압축 텍스처는 압축 크기로 세며, `compress/mode=0`의 `.ctex`는 WebP 무손실이라 파일 크기도 GPU 메모리가 아닙니다. 텍스처 예산은 대상 플랫폼에서 OS GPU 메모리 증가분으로 잽니다(M4 Pro, 2026-11-01 실측).
 - **`frame_pre_draw` 스레드:** `RenderingServerDefault::draw`는 메인 스레드 여부를 검사한 뒤 `frame_pre_draw`를 발행하고, 이어 `create_thread`가 참이면 별도 렌더 스레드의 `_draw`를 큐에 넣고 거짓이면 메인 스레드에서 `_draw`를 직접 호출합니다(`servers/rendering/rendering_server_default.cpp` L443-L453). 이름이나 렌더 스레드 설정만으로 신호가 워커에서 나온다고 추정하지 말고 SceneTree를 읽는 콜백은 실제 발행 위치를 확인합니다.
