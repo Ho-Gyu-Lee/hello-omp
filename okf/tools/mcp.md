@@ -31,7 +31,7 @@ timestamp: 2026-11-25T00:00:00Z
 ## 사양 revision과 OMP 클라이언트 호환
 - 현행 MCP revision은 [2026-07-28](https://modelcontextprotocol.io/specification/versioning)이며 `initialize`·세션을 없앤 stateless 모델이다(확인: 2026-11-20). OMP 19.0.1도 2025-11-25 revision의 `initialize`를 보낸다(`MCP_PROTOCOL_VERSION`, v19.0.1 소스 `src/mcp/types.ts`, 확인: 2026-11-20).
 - 사양의 [호환성 표](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)상 legacy(`initialize`) 클라이언트는 modern-only 서버에서 실패한다. 새 MCP 서버를 연결하기 전에 legacy 클라이언트 지원을 확인하고, 다른 host의 새 revision 기본 협상을 OMP의 지원 근거로 삼지 않는다.
-- MCP 서버를 공식 Go SDK(`modelcontextprotocol/go-sdk`) v1.7.0 이상으로 만들면, Streamable HTTP는 `StreamableHTTPOptions.Stateless = true`일 때만 2026-07-28 요청을 받는다. stateful 세션을 유지하면 클라이언트가 2025-11-25로 내려 협상하며, legacy `initialize` 호환은 모든 엔드포인트에서 유지된다([v1.7.0 릴리스 노트](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.7.0), 확인 2026-12-03).
+- 공식 Go SDK(`modelcontextprotocol/go-sdk`) v1.7.0의 Streamable HTTP는 `StreamableHTTPOptions.Stateless = true`일 때만 2026-07-28 요청을 받고, stateful 세션이면 2025-11-25로 내려 협상한다. 기본 설정에서는 legacy `initialize` 호환이 모든 엔드포인트에서 유지된다([v1.7.0 릴리스 노트](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.7.0)). v1.8.0부터는 `ServerOptions.SupportedProtocolVersions`로 지원 버전을 좁힐 수 있다. 여기서 legacy 버전을 빼면 `initialize`에는 남은 버전으로 응답해 클라이언트가 연결을 끊게 하고, v1.9.0 Streamable HTTP는 빠진 legacy 버전 헤더를 HTTP 400으로 거부한다(v1.8.0 `mcp/server.go`, v1.9.0 `mcp/streamable.go` `validateProtocolVersion`, 확인 2026-12-04). 이 SDK로 만든 서버를 OMP에 붙이기 전에, 이 목록을 지정했다면 2025-11-25가 들어 있는지 확인한다.
 
 ## 인증
 MCP 서버 설정·크리덴셜은 머신별·비밀이므로 배포 스크립트 범위 밖이다. 키·토큰은 환경 변수·OAuth로 주입하되 이는 격리가 아니므로 불필요한 환경·토큰을 외부 코드에 상속하지 않는다.
