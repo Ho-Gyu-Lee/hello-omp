@@ -4,7 +4,7 @@ title: DB 제품별 비자명 계약(MySQL·PostgreSQL·SQLite·DynamoDB)
 description: MySQL·MariaDB·PostgreSQL·SQLite·DynamoDB에서 모델이 틀리기 쉬운 제품별 동작 계약(권한·인증, DDL·DML 결과, 공식 Docker 이미지, 드라이버, 소비 용량·CloudWatch 지표)을 정리하며, 이 제품들의 스키마·쿼리·계정·운영 동작을 설계·구현·진단하기 전에 읽습니다.
 tags: [database, mysql, postgresql, sqlite, dynamodb, cloudwatch, wal, verification]
 apply_on_edit: ["*.sql"]
-timestamp: 2026-11-16T00:00:00Z
+timestamp: 2026-12-03T00:00:00Z
 ---
 
 # DB 제품별 비자명 계약
@@ -27,6 +27,7 @@ timestamp: 2026-11-16T00:00:00Z
 
 - 공식 Docker 이미지는 18부터 `PGDATA=/var/lib/postgresql/18/docker`, `VOLUME /var/lib/postgresql`입니다. 17 이하처럼 `/var/lib/postgresql/data`에 볼륨을 마운트하면(비어 있어도) entrypoint가 옛 위치의 데이터·마운트를 감지하고 `Error: in 18+ ...`로 종료하므로, `/var/lib/postgresql` 하나만 마운트합니다. 이미지 태그만 올려 기존 데이터 볼륨을 새 메이저에 붙이지 않고 새 볼륨에 덤프·복원(또는 두 버전 바이너리로 `pg_upgrade`)하며 원본 볼륨을 롤백용으로 보존합니다([18 Dockerfile](https://github.com/docker-library/postgres/blob/master/18/alpine3.24/Dockerfile)·[docker-entrypoint.sh](https://github.com/docker-library/postgres/blob/master/18/alpine3.24/docker-entrypoint.sh) `docker_error_old_databases`, 18.6-alpine 실측, 확인 2026-10-29).
 - PostgreSQL 18부터 열의 NOT NULL이 `pg_constraint`에 `contype = 'n'` 행으로 저장됩니다([18 릴리스 노트](https://www.postgresql.org/docs/18/release-18.html)). 17 이하에서 옮긴 DB의 제약 목록·개수를 이전 기록과 비교하면 이 유형이 새로 나타나므로 결손·추가로 판정하지 말고 NOT NULL 열 수(`pg_attribute.attnotnull`)와 대조합니다(17→18 덤프·복원 실측에서 두 수가 일치, 확인 2026-10-29).
+- PostgreSQL 18.7은 내장 증분 백업(`pg_basebackup --incremental`·`pg_combinebackup`)이 손상될 수 있는 결함 여러 개를 고쳤지만 이미 만든 증분 백업 파일과 WAL summary는 바로잡지 않습니다. 그래서 업데이트 뒤에 찍은 증분 백업도 영향받을 수 있으므로, 업데이트 직후 새 전체 백업을 받아 이후 증분의 기준으로 삼습니다. 같은 릴리스는 인덱스 손상 결함도 고쳤으므로 릴리스 노트에서 `REINDEX`를 언급한 항목에 해당하는 인덱스를 다시 만듭니다([18.7 릴리스 노트](https://www.postgresql.org/docs/18/release-18-7.html), 확인 2026-12-03).
 
 ## SQLite
 
