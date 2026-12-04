@@ -1,9 +1,9 @@
 ---
 type: Checklist
 title: 보안 검토 체크리스트 (환경·도구 특이 계약)
-description: 프록시 헤더·출발지 IP 판정, 로드밸런서·보안 그룹·IMDS, IAM 정책 평가, NATS JetStream 권한, Git·Windows 실행 탐색과 경로 ACL 판정, 신뢰하지 않는 .NET 어셈블리처럼 놓치기 쉬운 환경·도구 특이 보안 계약을 다루며(일반·게임 보안 제외), 인증·차단·네트워크·권한 설정이나 외부 바이너리를 고치거나 검토할 때 읽는다.
+description: 프록시 헤더·출발지 IP 판정, 로드밸런서·보안 그룹·IMDS, IAM 정책 평가, NATS JetStream 권한, Git 훅 강제 경계와 Git·Windows 실행 탐색·경로 ACL 판정, 신뢰하지 않는 .NET 어셈블리처럼 놓치기 쉬운 환경·도구 특이 보안 계약을 다루며(일반·게임 보안 제외), 인증·차단·네트워크·권한 설정이나 외부 바이너리를 고치거나 검토할 때 읽는다.
 tags: [security, review, checklist, server, git, windows]
-timestamp: 2026-12-02T00:00:00Z
+timestamp: 2026-12-03T00:00:00Z
 ---
 
 # 보안 검토 체크리스트 (환경·도구 특이 계약)
@@ -28,6 +28,7 @@ timestamp: 2026-12-02T00:00:00Z
 - [ ] 무인 작업·스크립트가 `AWS_PROFILE`로 신원을 고정했다고 가정하지 않았는가. 같은 프로세스 환경에 `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY`가 있으면(시스템 환경 변수에 넣은 키를 모든 프로세스가 상속하는 경우 등) `AWS_PROFILE`이 있어도 환경 변수 키가 쓰이고, 명령줄 `--profile`만 이를 이긴다(AWS CLI v2.40.2·v1.46.3에서 `aws configure list`로 실측, 확인 2026-11-14). 래퍼에서 키 환경 변수를 지우거나 `--profile`을 쓰고, 실제 신원은 `aws configure list`(키 끝 4자리와 출처)와 `sts get-caller-identity`로 확인한다.
 - [ ] 조회 전용으로 주는 권한이 비밀값을 응답하지 않는가. API Gateway 관리 API의 조회는 IAM 동작이 `apigateway:GET` 하나라서, 리소스를 경로(`/restapis*`·`/apis*`·`/domainnames*` 등)로 좁히지 않으면 `GET /apikeys/{id}?includeValue=true`로 API 키 값까지 읽힌다([IAM으로 API 관리 접근 제어](https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-control-access-using-iam-policies-to-create-and-manage-api.html), [GetApiKey](https://docs.aws.amazon.com/apigateway/latest/api/API_GetApiKey.html), 확인 2026-11-13). Lambda 조회 응답의 환경 변수는 [클라우드 침해 조사](/security/cloud-incident-forensics.md)의 Lambda 항목을 따른다.
 - [ ] 저장소 안의 설정 파일이 정한 경로(형제 저장소, include 패턴)로 파일을 읽거나 git을 실행하는 도구는 그 경로를 프로젝트 상대 경로와 이름을 명시한 형제 디렉터리로 제한하고 링크·junction이 경계 밖으로 나가지 않는지 실제 경로로 대조하는가. 그 디렉터리의 git은 `-c core.fsmonitor=false -c safe.bareRepository=explicit`로 실행한다. `core.fsmonitor`에 경로가 들어 있으면 git이 그 훅 명령을 실행하고 `safe.bareRepository`는 명령줄·전역·시스템 설정에서만 적용된다([git-config](https://git-scm.com/docs/git-config), 확인 2026-10-17).
+- [ ] 에이전트·자동화의 커밋을 git 훅으로 강제할 때 우회 경로로 훅 종류와 설치 방식을 골랐는가. `pre-commit`·`commit-msg`는 `--no-verify`로 건너뛰지만 `reference-transaction`은 건너뛰지 않고, `prepared` 단계에서 0이 아닌 값으로 끝나면 ref 갱신이 취소되고 스테이징은 남는다. 전역 `core.hooksPath`는 저장소 로컬 `core.hooksPath`(husky 등)에 덮여 조용히 빠지지만, `GIT_CONFIG_COUNT`·`GIT_CONFIG_KEY_<n>`·`GIT_CONFIG_VALUE_<n>` 환경 변수로 준 값은 저장소 로컬 설정보다 우선하고 그 환경을 물려받은 스크립트 안의 git에도 적용된다. 브랜치 커밋은 `prepared` 입력에 `refs/heads/<브랜치>`로, 분리된 `HEAD`의 커밋은 `HEAD`로, 첫 커밋과 브랜치 생성은 이전 값이 0인 줄로 나타난다(Git 2.54.0 Apple Git-157 실측, 2026-12-03).
 - [ ] 배포 설정(Helm values·설정 파일)에서 환경별 접속 대상(DB 파라미터·호스트 등)의 기본값을 다른 환경 값으로 두지 않고, 비어 있으면 기동에 실패하게 했는가. Helm 3은 `values.schema.json`이 없으면 values에 없는 `--set` 키를 오류 없이 받아들이므로(v3.16.4 `helm template` 실측), 키 이름을 바꾼 뒤 이전 키를 넘기는 배포 명령은 조용히 기본값으로 배포되고 운영 서비스가 다른 환경 DB에 붙을 수 있다. 키를 바꾸면 그 키를 넘기는 배포 스크립트·문서의 명령도 함께 고친다.
 - [ ] 공개 포트·리스너 같은 노출 범위를 Helm values나 렌더한 manifest가 아니라 라이브 리소스로 판정했는가. Helm 3은 이전 manifest·라이브 상태·새 manifest의 3-way 병합으로 업그레이드하므로([Helm 3 변경점](https://helm.sh/docs/faq/changes_since_helm2/#improved-upgrade-strategy-3-way-strategic-merge-patches)), 이전 manifest에 없고 라이브에만 수동으로 더한 Service 포트는 이후 업그레이드에도 지워지지 않는다(관찰 2026-11: Terraform Helm provider v2.10.1이 배포한 릴리스에서 수동으로 더한 포트가 업그레이드 뒤에도 남음).
 - [ ] 저장소 안에서 실행되는 도구가 외부 명령을 이름만으로 실행하지 않는가. Windows에서 Bun 1.4.3의 `Bun.spawn`은 현재 디렉터리의 `git.exe`·`git.bat`을, Node 24.17.0의 `child_process.spawnSync`는 `git.exe`를 PATH보다 먼저 실행했다(관찰 2026-10-17). PATH에서 절대 경로로 해석한 실행 파일(Bun은 `Bun.which`)이 프로젝트 밖에 있는지 확인해 실행하고 작업 디렉터리는 중립 위치로 둔다.
