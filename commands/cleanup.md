@@ -43,7 +43,7 @@ argument-hint: "[preview|all]"
 ## 인벤토리와 승인
 
 - 변경 전에 표로 `번호 / 정확한 경로 또는 리소스 ID / 생성 세션·근거 / 현재 상태 / 정리 작업과 영향 / 정리 가능·보존 사유`를 제시합니다. 이미 보고한 목록을 사용하는 빈 입력도 실행 대상 목록을 간단히 다시 표시합니다. 백업을 지우면 어떤 복구 수단이 없어지는지 명시합니다.
-- 정본·제품 코드·영구 회귀 테스트·기존 사용자 데이터·계속 사용하는 설정·공유 자원은 제외합니다. `.git`, OMP의 세션/히스토리/DB/blob 저장소와 전역 설정, setup이 설정 폴더에 만든 전역 복구 사본·기록(`AGENTS.md.bak`·`RULES.md.bak`·`WATCHDOG.md.bak`·`PERSONALITY.md.bak`·`TITLE_SYSTEM.md.bak`, `.skill-backup-*`, `.managed-retired-*`, `.hello-omp-managed.json`, 로컬 지식 이력 `.okf-local/`)은 이 명령의 일반 정리 대상이 아닙니다. 별도의 정확한 대상과 영향이 명시된 요청 없이 삭제하지 않습니다.
+- 정본·제품 코드·프로젝트 회귀 테스트·기존 사용자 데이터·계속 사용하는 설정·공유 자원은 제외합니다. `.git`, OMP의 세션/히스토리/DB/blob 저장소와 전역 설정, setup이 설정 폴더에 만든 전역 복구 사본·기록(`AGENTS.md.bak`·`RULES.md.bak`·`WATCHDOG.md.bak`·`PERSONALITY.md.bak`·`TITLE_SYSTEM.md.bak`, `.skill-backup-*`, `.managed-retired-*`, `.hello-omp-managed.json`, 로컬 지식 이력 `.okf-local/`)은 이 명령의 일반 정리 대상이 아닙니다. 별도의 정확한 대상과 영향이 명시된 요청 없이 삭제하지 않습니다.
 <!-- target: claude, codex -->
 - 이 CLI 설정 폴더의 hello-omp 배포 기록·복구 사본(`.hello-omp/` 아래 `managed.json`·`backup/`·`pending/`·`retired/`)과 T3·CLI의 세션 기록도 같은 이유로 일반 정리 대상이 아닙니다.
 <!-- /target -->
