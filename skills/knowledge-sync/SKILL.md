@@ -142,7 +142,7 @@ description: hello-omp 설정 레포의 원격 변경(공유 지식·OMP 설정�
 
 - **실행:**
   - macOS/Linux: `R`에서 `sh setup.sh`.
-  - Windows: PowerShell에서 `& 'R\setup.ps1'`. 실행 정책이 막으면 `powershell -NoProfile -ExecutionPolicy RemoteSigned -File 'R\setup.ps1'`로 실행합니다. 이 실행 정책은 그 프로세스에만 적용됩니다.
+  - Windows: 명령을 실행하는 셸에 맞춥니다. PowerShell에서는 `& 'R\setup.ps1'`이고, 실행 정책이 막으면 `powershell -NoProfile -ExecutionPolicy RemoteSigned -File 'R\setup.ps1'`로 실행합니다. 이 실행 정책은 그 프로세스에만 적용됩니다. OMP의 `bash` 도구는 Windows에서도 bash라 `& …`·`*>&1`·`Tee-Object` 같은 PowerShell 문법이 동작하지 않습니다. 예를 들어 `*`가 현재 폴더의 파일 목록으로 바뀌어 setup에 인자로 붙고, 출력은 없는 명령으로 넘어가 사라집니다. 그러므로 bash에서는 `powershell -NoProfile -ExecutionPolicy RemoteSigned -File 'R\setup.ps1' > 'W/setup.log' 2>&1`로 실행하고 종료 코드를 확인합니다.
 - **출력:** `W/setup.log`에 남기고, 멈춘 setup 단계(`[n/8]`)를 확인합니다.
 - **사전 점검 뒤 단계에서 멈춘 경우:** setup은 트랜잭션이 아니므로 그 전 단계는 이미 적용된 상태입니다. 예를 들어 `[1/8]`에서 `Invalid value`로 멈추면 그 앞의 설정 키는 이미 바뀌었습니다. 오류 줄을 그대로 보고하고, 병합 커밋과 복원된 작업은 그대로 둡니다.
   - 원격의 잘못된 값이 원인이면 원격에서 고친 뒤 다시 받도록 안내합니다. 로컬에서 값을 임의로 고치지 않습니다.
