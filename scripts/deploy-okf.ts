@@ -2,11 +2,8 @@ import { constants, realpathSync } from "node:fs";
 import { copyFile, lstat, mkdir, readdir, realpath, rename, rmdir, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-
-// Deploys the public OKF bundle into <configdir>/okf while preserving local knowledge in <configdir>/okf/learned/.
-// Nothing under learned/ is moved, overwritten or deleted, except learned/index.md, which is regenerated from the repository
-// template and the local concepts' frontmatter on every deploy and --record. Every deployed concept is also published as an
-// omp rule in <configdir>/rules/okf-*.md (see WriteKnowledgeRules); other files in that directory are never touched.
+import { DeployStop } from "./lib/managed";
+import { Collapse, FRONTMATTER_PATTERN, IsConcept, ListConcepts, ReadConcept, RULE_PREFIX, type ConceptFile } from "./lib/okf-concepts";
 
 const OS_METADATA_PATTERN = /^(?:\.DS_Store|desktop\.ini|Thumbs\.db|\._.*)$/i;
 const FORMAT_VERSION = 1;
@@ -15,14 +12,10 @@ const LEARNED_INDEX = "index.md";
 const MARKER_NAME = ".deploy-okf.json";
 const STATE_DIR_NAME = ".okf-local";
 const RULES_DIR_NAME = "rules";
-const RULE_PREFIX = "okf-";
 const ON_EDIT_SUFFIX = "-on-edit";
 const RULE_SOURCE_KEY = "okf_source";
 const RULE_SOURCE_LINE_PATTERN = new RegExp(`^${RULE_SOURCE_KEY}:`, "m");
 const RULE_TEMPORARY_PATTERN = /\.md\.tmp-\d+$/;
-
-// Same frontmatter rule as validate-okf.ts.
-const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 
 type LocalFile = { rel: string; path: string; hash: string };
 
@@ -49,10 +42,6 @@ type DeployPlan = {
     migration: MigrationRecord;
     warnings: string[];
 };
-
-class DeployStop extends Error
-{
-}
 
 async function GetEntry(path: string)
 {
@@ -82,7 +71,6 @@ async function HashFile(path: string): Promise<string>
     return new Bun.CryptoHasher("sha256").update(await Bun.file(path).arrayBuffer()).digest("hex");
 }
 
-// Case- and Unicode-normalization-insensitive key, so names that collide on APFS/NTFS are compared as one path.
 function ToKey(rel: string): string
 {
     return rel.normalize("NFC").toLowerCase();
@@ -110,7 +98,6 @@ async function RequireDirectoryOrMissing(path: string, label: string): Promise<b
     return true;
 }
 
-// Lists regular files below a learned/ root, excluding the root index.md and OS metadata. Links are refused, never followed.
 async function ListLearnedFiles(root: string, label: string): Promise<LocalFile[]>
 {
     const files: LocalFile[] = [];
@@ -133,7 +120,6 @@ async function ListLearnedFiles(root: string, label: string): Promise<LocalFile[
             const path = join(directory, name);
             const entry = await lstat(path);
 
-            // The root index.md is managed by setup but is still type-checked, so deploy never writes through a link.
             if (entry.isDirectory())
             {
                 await Visit(path, rel);
@@ -153,7 +139,6 @@ async function ListLearnedFiles(root: string, label: string): Promise<LocalFile[
     return files;
 }
 
-// Public bundle files: everything in the repository okf/ except learned/*, plus learned/index.md (the template of the local index).
 async function ListPublicFiles(okfSource: string): Promise<Map<string, string>>
 {
     const files = new Map<string, string>();
@@ -202,7 +187,6 @@ async function ListPublicFiles(okfSource: string): Promise<Map<string, string>>
     return files;
 }
 
-// Deployed entries outside the top-level learned/ directory and the marker. Directories are returned children first.
 async function ListDeployedPublicEntries(okfDestination: string): Promise<{ files: string[]; directories: string[] }>
 {
     const files: string[] = [];
@@ -242,7 +226,6 @@ async function ListDeployedPublicEntries(okfDestination: string): Promise<{ file
     return { files, directories };
 }
 
-// Reads a state file written by this script. Content without a "files" mapping is reported, never silently replaced.
 async function LoadStateFile<T extends { files: object }>(path: string): Promise<T | null>
 {
     if (!(await GetEntry(path)))
@@ -286,14 +269,6 @@ function RunValidator(directory: string, flags: string[]): boolean
     return result.exitCode === 0;
 }
 
-function Collapse(text: string): string
-{
-    return text.replace(/\s+/g, " ").trim();
-}
-
-// learned/index.md = the repository template followed by one entry per local concept, built from that concept's frontmatter
-// title and description, so the index lists exactly the files present and never disagrees with them. Links are relative, so
-// learned/ also validates as a bundle of its own. Returns the number of listed concepts.
 async function WriteLearnedIndex(paths: Paths): Promise<number>
 {
     const templatePath = join(paths.okfSource, LEARNED_DIR, LEARNED_INDEX);
@@ -329,7 +304,6 @@ async function WriteLearnedIndex(paths: Paths): Promise<number>
 
         const { title, description } = metadata as Record<string, unknown>;
         const displayTitle = typeof title === "string" ? title : name.slice(0, -".md".length);
-        // "%" and "#" are escaped so a file name such as C#.md stays one path; spaces and parentheses need the <...> form.
         const encoded = file.rel.replaceAll("%", "%25").replaceAll("#", "%23");
         const link = /[\s()]/.test(encoded) ? `<${encoded}>` : encoded;
         entries.push(`* [${Collapse(displayTitle)}](${link}) - ${Collapse(description as string)}`);
@@ -342,32 +316,11 @@ async function WriteLearnedIndex(paths: Paths): Promise<number>
     return entries.length;
 }
 
-function ToRuleName(conceptRel: string): string
-{
-    const slug = conceptRel.slice(0, -".md".length).normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
-    return `${RULE_PREFIX}${slug}`;
-}
-
-type KnowledgeConcept = { rel: string; path: string };
-
 type PlannedRule = { source: string; content: string; onEdit: boolean };
 
 type ExistingRules = { generated: Map<string, string>; foreign: Map<string, string[]>; temporary: string[] };
 
-function IsConcept(rel: string): boolean
-{
-    const name = rel.split("/").at(-1) ?? rel;
-    return name.endsWith(".md") && name !== "index.md" && name !== "log.md";
-}
-
-// Builds the omp rules that publish OKF concepts (rel = path inside the deployed bundle, path = file to read):
-//   okf-<concept>          rulebook rule: name, description (and apply_on_edit globs) are listed in every session's system
-//                          prompt, including subagents; the body is read through rule://. The description is
-//                          "<title> (/<rel>) — <description>" because the rule name flattens "/" into "-" and cannot be
-//                          mapped back to the concept's path, so the listing must carry the bundle link itself
-//   okf-<concept>-on-edit  TTSR rule for concepts with apply_on_edit: the body is injected the first time a session edits or
-//                          writes a matching file
-async function PlanKnowledgeRules(concepts: KnowledgeConcept[], okfDisplay: string): Promise<Map<string, PlannedRule>>
+async function PlanKnowledgeRules(concepts: ConceptFile[], okfDisplay: string): Promise<Map<string, PlannedRule>>
 {
     const planned = new Map<string, PlannedRule>();
 
@@ -386,23 +339,9 @@ async function PlanKnowledgeRules(concepts: KnowledgeConcept[], okfDisplay: stri
 
     for (const { rel, path } of [...concepts].sort((left, right) => left.rel.localeCompare(right.rel)))
     {
-        const text = await Bun.file(path).text();
-        const frontmatter = text.match(FRONTMATTER_PATTERN);
-        const metadata = frontmatter ? Bun.YAML.parse(frontmatter[1]) : null;
-
-        if (!frontmatter || metadata === null || typeof metadata !== "object" || Array.isArray(metadata) || typeof (metadata as Record<string, unknown>).description !== "string")
-        {
-            throw new DeployStop(`${path} has no frontmatter description to publish as a rule`);
-        }
-
-        const { title, description, apply_on_edit: applyOnEdit } = metadata as Record<string, unknown>;
-        const displayTitle = typeof title === "string" ? Collapse(title) : rel.slice(0, -".md".length);
-        const globs = Array.isArray(applyOnEdit) ? applyOnEdit.filter((glob): glob is string => typeof glob === "string") : [];
+        const { name, displayTitle, description, globs, body } = await ReadConcept(rel, path, okfDisplay);
         const sourceField = `${RULE_SOURCE_KEY}: ${JSON.stringify(`/${rel}`)}`;
-        const header = `OKF 개념 \`${okfDisplay}/${rel}\`에서 생성한 규칙이다. 본문의 번들 링크 \`/x.md\`는 \`${okfDisplay}/x.md\`다.`;
-        const body = `${header}\n\n${text.slice(frontmatter[0].length).trim()}`;
-        const name = ToRuleName(rel);
-        const rulebookFields = [`description: ${JSON.stringify(`${displayTitle} (/${rel}) — ${Collapse(description as string)}`)}`];
+        const rulebookFields = [`description: ${JSON.stringify(`${displayTitle} (/${rel}) — ${description}`)}`];
 
         if (globs.length > 0)
         {
@@ -422,9 +361,6 @@ async function PlanKnowledgeRules(concepts: KnowledgeConcept[], okfDisplay: stri
     return planned;
 }
 
-// okf-* files already in the rules directory, keyed like ToKey so a differently cased user file on a case-insensitive volume
-// counts as the same name. omp loads rules/*.{md,mdc} by file stem, so a .mdc file, or an .md file without okf_source, is the
-// user's. Leftover temporary files of an interrupted write are collected for removal.
 async function ReadExistingRules(rulesDestination: string): Promise<ExistingRules>
 {
     const existing: ExistingRules = { generated: new Map(), foreign: new Map(), temporary: [] };
@@ -489,35 +425,9 @@ function AssertNoRuleConflicts(planned: Map<string, PlannedRule>, existing: Exis
     }
 }
 
-// Concepts of the deployed bundle at <configdir>/okf, including local ones under learned/.
-async function ListDeployedConcepts(paths: Paths): Promise<KnowledgeConcept[]>
-{
-    const concepts: KnowledgeConcept[] = [];
-
-    if (!(await RequireDirectoryOrMissing(paths.okfDestination, "deployed OKF root")))
-    {
-        return concepts;
-    }
-
-    for await (const path of new Bun.Glob("**/*.md").scan({ cwd: paths.okfDestination, onlyFiles: true }))
-    {
-        const rel = path.replaceAll("\\", "/");
-
-        if (IsConcept(rel))
-        {
-            concepts.push({ rel, path: ToNativePath(paths.okfDestination, rel) });
-        }
-    }
-
-    return concepts;
-}
-
-// Preflight for Inspect: the rules this run will publish must not collide with each other or with the user's rule files, so a
-// conflict stops before anything is changed. A deploy publishes the repository's public concepts; --record republishes the
-// deployed ones, so its check reads the same files it will write from. Local concepts and legacy copies to migrate come last.
 async function CheckKnowledgeRules(paths: Paths, publicConcepts: "source" | "deployed", localFiles: LocalFile[], legacyToCopy: LocalFile[]): Promise<void>
 {
-    const concepts: KnowledgeConcept[] = [];
+    const concepts: ConceptFile[] = [];
 
     if (publicConcepts === "source")
     {
@@ -531,7 +441,7 @@ async function CheckKnowledgeRules(paths: Paths, publicConcepts: "source" | "dep
     }
     else
     {
-        concepts.push(...(await ListDeployedConcepts(paths)).filter(concept => !concept.rel.startsWith(`${LEARNED_DIR}/`)));
+        concepts.push(...(await ListConcepts(paths.okfDestination)).filter(concept => !concept.rel.startsWith(`${LEARNED_DIR}/`)));
     }
 
     for (const file of [...localFiles, ...legacyToCopy])
@@ -546,16 +456,13 @@ async function CheckKnowledgeRules(paths: Paths, publicConcepts: "source" | "dep
     AssertNoRuleConflicts(planned, await ReadExistingRules(paths.rulesDestination), paths.rulesDestination);
 }
 
-// Publishes every deployed concept as rules. Only okf-*.md files carrying okf_source (written here) are replaced or removed,
-// each through a temporary file and a rename so an interrupted run never leaves a truncated rule that looks like the user's.
 async function WriteKnowledgeRules(paths: Paths): Promise<{ rulebook: number; onEdit: number; removed: number }>
 {
-    const planned = await PlanKnowledgeRules(await ListDeployedConcepts(paths), paths.okfDestination.replaceAll("\\", "/"));
+    const planned = await PlanKnowledgeRules(await ListConcepts(paths.okfDestination), paths.okfDestination.replaceAll("\\", "/"));
     const existing = await ReadExistingRules(paths.rulesDestination);
     AssertNoRuleConflicts(planned, existing, paths.rulesDestination);
     await mkdir(paths.rulesDestination, { recursive: true });
 
-    // Leftovers of an interrupted run go first: one may carry this process id and would otherwise be renamed away below.
     for (const file of existing.temporary)
     {
         await unlink(join(paths.rulesDestination, file));
@@ -584,7 +491,6 @@ async function WriteKnowledgeRules(paths: Paths): Promise<{ rulebook: number; on
     return { rulebook: planned.size - onEdit, onEdit, removed };
 }
 
-// Returns tracked paths under okf/learned/ other than index.md, or null when the repository is not a git checkout of its own.
 function ListTrackedLegacyFiles(repoRoot: string, warnings: string[]): string[] | null
 {
     try
@@ -653,7 +559,6 @@ async function ResolvePaths(configArgument: string): Promise<Paths>
     };
 }
 
-// Read-only inspection shared by --check, deploy and --record. Throws DeployStop before anything is changed.
 async function Inspect(paths: Paths, publicConcepts: "source" | "deployed"): Promise<DeployPlan>
 {
     const warnings: string[] = [];
@@ -666,7 +571,6 @@ async function Inspect(paths: Paths, publicConcepts: "source" | "deployed"): Pro
 
     if (await RequireDirectoryOrMissing(paths.okfDestination, "deployed OKF root"))
     {
-        // On case-insensitive volumes "Learned" resolves to learned/ for reads; require the exact name so no path can treat it as public.
         const misspelled = (await readdir(paths.okfDestination)).filter(name => ToKey(name) === LEARNED_DIR && name !== LEARNED_DIR);
 
         if (misspelled.length > 0)
@@ -685,7 +589,6 @@ async function Inspect(paths: Paths, publicConcepts: "source" | "deployed"): Pro
         localByKey.set(ToKey(file.rel), file);
     }
 
-    // Old-setup wipe detection: an older setup removes <configdir>/okf, and with it the marker this script writes.
     const manifest = await LoadStateFile<HistoryManifest>(join(paths.stateDir, "manifest.json"));
     const markerPresent = (await GetEntry(join(paths.okfDestination, MARKER_NAME)))?.isFile() ?? false;
 
@@ -708,7 +611,6 @@ async function Inspect(paths: Paths, publicConcepts: "source" | "deployed"): Pro
         warnings.push(`deploy marker missing; every file in the local knowledge history is still present, continuing`);
     }
 
-    // Legacy migration: repository okf/learned/ files are copied into this config folder once, never moved.
     const legacyRoot = join(paths.okfSource, LEARNED_DIR);
     const legacyFiles = await ListLearnedFiles(legacyRoot, "legacy repository learned directory");
     const tracked = ListTrackedLegacyFiles(paths.repoRoot, warnings);
@@ -788,13 +690,11 @@ async function Inspect(paths: Paths, publicConcepts: "source" | "deployed"): Pro
         }
     }
 
-    // learned/index.md is regenerated from these concepts before the full check, so only the concept files are checked here.
     if (localFiles.length > 0 && !RunValidator(paths.learnedDestination, ["--concepts-only"]))
     {
         throw new DeployStop(`local knowledge in ${paths.learnedDestination} failed OKF validation (paths above are relative to that folder). Fix the files there, then rerun setup. Nothing was changed.`);
     }
 
-    // --record never migrates legacy copies, so only a deploy publishes them.
     await CheckKnowledgeRules(paths, publicConcepts, localFiles, publicConcepts === "source" ? legacyToCopy : []);
 
     return { paths, localFiles, legacyFiles, legacyToCopy, legacyRecordOnly, migration, warnings };
@@ -831,7 +731,6 @@ async function StoreHistory(stateDir: string, files: LocalFile[], warnings: stri
     {
         const objectPath = join(objectsDir, file.hash);
 
-        // An existing object is trusted only while its content still matches its name; a truncated copy from an interrupted run is replaced.
         if ((await GetEntry(objectPath))?.isFile() && await HashFile(objectPath) === file.hash)
         {
             manifestFiles[file.rel] = file.hash;
@@ -843,7 +742,6 @@ async function StoreHistory(stateDir: string, files: LocalFile[], warnings: stri
 
         if (await HashFile(temporary) !== file.hash)
         {
-            // The file changed after it was inventoried; drop only this run's temporary copy and store it next time.
             await unlink(temporary);
             warnings.push(`learned/${file.rel} changed during deployment; its history copy will be stored by the next setup`);
             continue;
@@ -863,7 +761,6 @@ async function Deploy(plan: DeployPlan): Promise<void>
     const publicFiles = await ListPublicFiles(paths.okfSource);
     await mkdir(paths.okfDestination, { recursive: true });
 
-    // Remove stale public files first, so a directory replaced by a file in the repository can be recreated.
     const deployed = await ListDeployedPublicEntries(paths.okfDestination);
     let removed = 0;
 
@@ -895,7 +792,6 @@ async function Deploy(plan: DeployPlan): Promise<void>
 
     for (const [rel, source] of publicFiles)
     {
-        // The local index is generated below, once the local concepts (including migrated ones) are in place.
         if (rel === `${LEARNED_DIR}/${LEARNED_INDEX}`)
         {
             continue;
@@ -906,7 +802,6 @@ async function Deploy(plan: DeployPlan): Promise<void>
         await copyFile(source, destination);
     }
 
-    // Copy legacy files that the config folder does not have yet. COPYFILE_EXCL never overwrites a file that appeared meanwhile.
     const migrated: LocalFile[] = [...plan.legacyRecordOnly];
 
     for (const file of plan.legacyToCopy)
@@ -1002,7 +897,6 @@ async function Restore(paths: Paths): Promise<void>
         const hash = manifest.files[rel];
         const objectPath = join(paths.stateDir, "objects", hash);
 
-        // Check the history copy before touching the destination, so a corrupt object never replaces or creates a file.
         if (!(await GetEntry(objectPath))?.isFile() || await HashFile(objectPath) !== hash)
         {
             unavailable.push(rel);
@@ -1081,27 +975,22 @@ try
 
             if (mode === "record" && await RequireDirectoryOrMissing(paths.learnedDestination, "local knowledge directory"))
             {
-                // Keep learned/index.md in step with the concepts just written. It is built only from concepts Inspect has
-                // validated; the whole deployed bundle, local sub-indexes included, is checked against the bundle root by setup.
                 const listed = await WriteLearnedIndex(paths);
                 console.log(`  learned/${LEARNED_INDEX}: ${listed} local concept(s) listed`);
             }
 
             if (mode === "record" && await RequireDirectoryOrMissing(paths.okfDestination, "deployed OKF root"))
             {
-                // Local concepts are published as rules too, so a recorded change reaches the next session without a setup.
                 const rules = await WriteKnowledgeRules(paths);
                 console.log(`  rules: ${rules.rulebook} rulebook + ${rules.onEdit} on-edit OKF rule(s), removed ${rules.removed} stale`);
             }
 
             if (mode === "record" && !(await GetEntry(join(paths.okfDestination, MARKER_NAME)))?.isFile())
             {
-                // Without a deploy marker a history manifest would look like a wipe to the next check; the first new setup records everything.
                 console.log(`OKF local knowledge validated: ${plan.localFiles.length} local file(s); no deploy marker yet, so history is recorded by the next setup`);
             }
             else if (mode === "record")
             {
-                // After a local concept is written: validate it (done by Inspect) and add it to the history, so a later wipe can be restored without waiting for setup.
                 await StoreHistory(paths.stateDir, plan.localFiles, plan.warnings);
                 console.log(`OKF local knowledge recorded: ${plan.localFiles.length} local file(s) validated and stored in ${join(paths.stateDir, "objects")}`);
             }

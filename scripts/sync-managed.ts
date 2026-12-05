@@ -1,14 +1,10 @@
-import { lstat, mkdir, readdir, realpath, rename } from "node:fs/promises";
+import { lstat, readdir, realpath, rename } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { GetEntry, HashFile, HashTree, IsShippedUnderOtherName, MoveAside, OS_METADATA_PATTERN } from "./lib/managed";
 
-// Final setup step. Applies removals from the repository to the config dir, verifies the applied settings and records what setup deployed.
-// Only items recorded as deployed by an earlier setup are retired. Files are moved aside, never deleted, and only when unchanged since deployment.
-
-const OS_METADATA_PATTERN = /^(?:\.DS_Store|desktop\.ini|Thumbs\.db|\._.*)$/i;
 const FORMAT_VERSION = 1;
 const RECORD_NAME = ".hello-omp-managed.json";
-// `source` is the repository directory; deployed files live in <configdir>/<kind>.
 const FILE_KINDS = [
     { kind: "extensions", source: "extensions", pattern: /\.(?:js|ts)$/ },
     { kind: "agents", source: "agents", pattern: /\.md$/ },
@@ -28,67 +24,6 @@ type ManagedRecord = {
     skills: Record<string, string>;
 };
 
-async function GetEntry(path: string)
-{
-    try
-    {
-        return await lstat(path);
-    }
-    catch (error)
-    {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT")
-        {
-            return null;
-        }
-
-        throw error;
-    }
-}
-
-async function HashFile(path: string): Promise<string>
-{
-    return new Bun.CryptoHasher("sha256").update(await Bun.file(path).arrayBuffer()).digest("hex");
-}
-
-// Hash of a directory tree (relative paths, entry kinds and file hashes). Links are recorded, not followed, so a linked tree never matches.
-async function HashTree(root: string): Promise<string>
-{
-    const entries: string[] = [];
-
-    async function Visit(directory: string, prefix: string): Promise<void>
-    {
-        for (const name of (await readdir(directory)).sort())
-        {
-            if (OS_METADATA_PATTERN.test(name))
-            {
-                continue;
-            }
-
-            const path = join(directory, name);
-            const rel = prefix === "" ? name : `${prefix}/${name}`;
-            const entry = await lstat(path);
-
-            if (entry.isDirectory())
-            {
-                entries.push(`${rel}/`);
-                await Visit(path, rel);
-            }
-            else if (entry.isFile())
-            {
-                entries.push(`${rel} ${await HashFile(path)}`);
-            }
-            else
-            {
-                entries.push(`${rel} link`);
-            }
-        }
-    }
-
-    await Visit(root, "");
-    return new Bun.CryptoHasher("sha256").update(entries.join("\n")).digest("hex");
-}
-
-// Same format as setup: "<key><whitespace><value>", blank lines and # comments ignored.
 async function ReadSettings(path: string): Promise<Map<string, string>>
 {
     const settings = new Map<string, string>();
@@ -148,7 +83,6 @@ async function ListRepoSkills(directory: string): Promise<string[]>
     return names;
 }
 
-// `omp config list --json` returns typed values; settings.conf holds the raw text passed to `omp config set`.
 function IsSameSetting(raw: string, value: unknown): boolean
 {
     if (typeof value === "string")
@@ -197,7 +131,6 @@ async function LoadRecord(path: string): Promise<ManagedRecord | null>
         throw new Error(`cannot read ${path} (${error instanceof Error ? error.message : String(error)}); ${recovery}`);
     }
 
-    // Records written before TTSR rules were managed lack the key; nothing was deployed under it then. Other shapes fail the check below.
     if (record !== null && typeof record === "object" && !Array.isArray(record) && !("rules" in record))
     {
         record.rules = {};
@@ -209,30 +142,6 @@ async function LoadRecord(path: string): Promise<ManagedRecord | null>
     }
 
     return record as unknown as ManagedRecord;
-}
-
-// A recorded name is still shipped when it resolves to the same file as the repository name that differs only in case or Unicode normalization
-// (case-insensitive APFS/NTFS). On a case-sensitive volume they are different files, and the old one is retired like any removed item.
-async function IsShippedUnderOtherName(deployed: string, deployedDir: string, recordedName: string, repoNames: string[]): Promise<boolean>
-{
-    const recordedKey = recordedName.normalize("NFC").toLowerCase();
-    const repoName = repoNames.find(name => name.normalize("NFC").toLowerCase() === recordedKey);
-
-    if (!repoName)
-    {
-        return false;
-    }
-
-    const [recorded, shipped] = await Promise.all([GetEntry(deployed), GetEntry(join(deployedDir, repoName))]);
-    return recorded !== null && shipped !== null && recorded.dev === shipped.dev && recorded.ino === shipped.ino;
-}
-
-async function MoveAside(source: string, retireRoot: string, kind: string, name: string): Promise<string>
-{
-    const destination = join(retireRoot, kind, name);
-    await mkdir(join(retireRoot, kind), { recursive: true });
-    await rename(source, destination);
-    return destination;
 }
 
 const configArgument = process.argv[2];
@@ -268,7 +177,6 @@ try
         console.log(`  first record of managed items; items removed from the repository before this run are not detected`);
     }
 
-    // A removed key is reset only while it still holds the value setup applied, the same rule as for retired files.
     for (const [key, raw] of Object.entries(previous?.settings ?? {}))
     {
         if (settings.has(key))

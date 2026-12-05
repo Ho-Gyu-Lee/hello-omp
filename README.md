@@ -6,7 +6,7 @@
 
 ```
 hello-omp/
-  setup.sh / setup.ps1     OS별 부트스트랩 (사전 점검 후 8단계 배포)
+  setup.sh / setup.ps1     OS별 부트스트랩 (사전 점검 후 8단계 배포, --cli/-Cli면 등록된 Claude Code·Codex 홈도 갱신)
   config/settings.conf     OMP 설정 키의 단일 소스: 역할별 모델·fallback·advisor·표시·도구 승인·격리·이미지 생성
   rules/RULES.md           모든 에이전트(서브에이전트 포함)에 매 요청 적용되는 공통 방향 (sticky rule)
   rules/AGENTS.md          메인 세션 전용 규칙: 소통·질문·검증·독립 검토·지식 기록
@@ -18,9 +18,11 @@ hello-omp/
   commands/                슬래시 명령 /interview, /arch-review, /project-map, /cleanup
   skills/                  archify, goldfish-review, knowledge-sync, project-map
   extensions/              런타임 확장 (dangerous-tool-guard, AdvisorFinalAnswer)
-  scripts/                 validate-okf, deploy-okf, deploy-skills, sync-managed, usage-report
+  hooks/                   Claude Code·Codex용 위험 명령 hook (GuardHook.ts, 판정은 dangerous-tool-guard와 같은 코드)
+  config/cli.json          Claude Code·Codex 대상의 기본 모델과 역할별 모델·위임 대상의 단일 소스
+  scripts/                 validate-okf, deploy-okf, deploy-skills, sync-managed, render-target, deploy-cli, usage-report
   AGENTS.md                이 레포에만 적용하는 프로젝트 지침
-  agents/                  사용자 정의 에이전트 design-reviewer, design-drafter (그 밖은 빌트인 + 역할별 모델)
+  agents/                  사용자 정의 에이전트 design-reviewer, design-drafter (그 밖은 빌트인 + 역할별 모델). agents/cli/는 CLI 대상 전용 역할 본문
 ```
 
 ## 지식이 에이전트에 닿는 경로
@@ -104,6 +106,8 @@ sh setup.sh
 7. **스킬:** `skills/<name>/` → `<configdir>/skills/<name>/`. 동일본은 생략하고, 다른 기존본은 `<configdir>/.skill-backup-<고유값>/`에 보존한 뒤 교체한다.
 8. **관리 항목 동기화:** `sync-managed.ts`가 배포 기록 `<configdir>/.hello-omp-managed.json`을 갱신한다. 레포에서 사라진 설정 키는 setup이 적용한 값 그대로일 때만 `omp config reset`하고, 사라진 확장·에이전트·명령·TTSR 규칙·스킬은 바뀌지 않았을 때만 `<configdir>/.managed-retired-<stamp>/`로 옮긴다. 모든 키가 `omp config list --json`과 일치하는지 검증한다.
 
+2·5·6·7단계의 `.md`(지침·에이전트·명령·스킬)는 `scripts/render-target.ts`·`deploy-skills.ts`가 omp 대상 블록만 남겨 배포한다. 마커가 없는 파일은 지금과 같은 바이트로 배포된다. `-Cli`(`--cli`)를 주면 사전 점검에 `deploy-cli.ts --target recorded --check`를 더하고 8단계 뒤 `[CLI]` 단계에서 등록된 CLI 홈을 갱신한다.
+
 `<configdir>`는 `omp config path`로 해석한다(기본 `~/.omp/agent`, `PI_CODING_AGENT_DIR`로 재지정, 이름 있는 프로필은 `~/.omp/profiles/<name>/agent`이고 `PI_CODING_AGENT_DIR`을 무시). setup이 만든 `.bak`·`.skill-backup-*`·`.managed-retired-*`·`.okf-local/`은 자동 삭제하지 않는다.
 
 ### 공개 지식과 로컬 지식
@@ -112,6 +116,29 @@ sh setup.sh
 - **로컬 지식:** 공개하기 어려운 개인 선호와 검토 중인 지식만 `<configdir>/okf/learned/`에 직접 둔다(이 PC 전용, 동기화 안 됨). 레포 `okf/learned/`에 두지 않는다. `git merge`·`git pull`은 기본값 `--overwrite-ignore`로 같은 경로의 무시된 파일을 덮어쓰기 때문이다. 만들거나 고치거나 지운 뒤에는 `bun scripts/deploy-okf.ts --record <configdir>`로 검사하고 `learned/index.md` 목록을 다시 만든다.
 - **삭제 감지와 복원:** 커밋 `92b4987` 이전 setup은 `<configdir>/okf`를 지운 뒤 복사했다. 새 setup은 배포 마커와 `.okf-local/` 이력으로 그런 삭제를 감지하면 중단하며, `bun scripts/deploy-okf.ts --restore <configdir>`로 복원한 뒤 다시 실행한다. `--record` 뒤의 의도적 삭제는 되살리지 않는다.
 - **프로젝트 지식:** 프로젝트 한정 결정·용어는 그 프로젝트 레포의 문서에 둔다.
+
+## Claude Code·Codex 대상 (선택)
+
+T3 Code 등에서 공식 Claude Code·Codex CLI를 쓸 때 같은 방향·지식·스킬·명령·위험 명령 확인을 그 CLI의 사용자 설정에 배포한다. 기본 setup(omp)의 결과는 바뀌지 않으며, CLI 지침은 omp 설정 폴더의 OKF 배포본(`<configdir>/okf`)을 절대경로로 가리킨다. 그래서 omp setup이 먼저 필요하고 omp는 배포 도구로 남는다.
+
+```sh
+bun scripts/deploy-cli.ts --target claude      # 처음 등록(claude | codex | all), --check는 쓰기 없이 계획만
+sh setup.sh --cli                              # 이후 지식 갱신: omp 배포 뒤 등록된 대상만 갱신 (Windows: .\setup.ps1 -Cli)
+bun scripts/deploy-cli.ts --status             # 홈별 적용 HEAD·상태·가드 단계
+bun scripts/deploy-cli.ts --uninstall --target claude
+```
+
+| 대상 | 배포 위치 | 내용 |
+|---|---|---|
+| Claude Code | `$CLAUDE_CONFIG_DIR`(기본 `~/.claude`) | `CLAUDE.md`(공통 방향·메인 규칙·문체·OKF 개념 목록·역할별 모델), `rules/hello-omp/`(편집 대상 개념, 일치 파일을 읽거나 고칠 때 로드), `agents/`, `skills/`(명령은 명시 호출 전용 스킬로 변환), `settings.json`의 관리 키(모델·추론 강도·OKF 읽기 허용·위험 명령 확인 hook) |
+| Codex | `$CODEX_HOME`(기본 `~/.codex`) | `AGENTS.md`, `agents/*.toml`, `skills/`, `hooks.json`(위험 명령 차단, 편집 지식 안내), `config.toml`의 모델·추론 강도와 우리 hook의 신뢰 기록 |
+
+- **대상 블록:** 소스의 `<!-- target: omp -->`·`<!-- target: claude, codex -->` … `<!-- /target -->` 줄 블록은 대상별로 남거나 지워진다. omp 전용 도구·URI를 말하는 문장은 omp 블록에, CLI용 문장은 CLI 블록에 두고 공통 문장은 블록 밖에 둔다.
+- **역할별 모델:** `config/cli.json`이 정본이다. 같은 provider 역할은 CLI 하위 에이전트로, 다른 provider 역할(교차 검토 등)은 T3 MCP `delegate_task`의 `target`으로 맡긴다. Codex 하위 에이전트와 `delegate_task` 세션의 읽기 전용은 지침으로만 제한된다.
+- **명령:** Claude는 `/interview`, Codex는 `$interview`처럼 호출한다. 명령에서 변환한 스킬은 사용자가 직접 호출했을 때만 그 절차를 따른다.
+- **위험 명령 확인:** Claude는 확인 요청(`ask`), Codex는 차단(`deny`)이다. Codex는 신뢰하지 않은 hook을 조용히 빼므로 배포기가 정의가 정확히 같은 우리 항목만 신뢰 등록하고, 셸별 판정 시험을 통과해야 "판정 시험 통과·신뢰 등록 완료"로 기록한다. 실제 CLI 경로에서 차단되는지는 로그인 뒤 확인해야 하며 그 전에는 보호가 켜졌다고 보지 않는다.
+- **사용자 수정 보호:** 사용자가 고친 배포 파일은 덮지 않고 새 내용을 `<home>/.hello-omp/pending/`에 두고 충돌로 보고한다. 최초 배포 전의 기존 파일과 퇴역 항목도 `<home>/.hello-omp/` 아래에 보존하며 자동 삭제하지 않는다.
+- **격리 시험:** `CLAUDE_CONFIG_DIR`·`CODEX_HOME`·`USERPROFILE`(`HOME`)을 이 레포의 `.omp-artifacts/<작업-ID>/` 아래로 바꾸고 배포기와 CLI를 같은 환경에서 실행한다.
 
 ## 안전한 테스트 (실제 설정 미변경)
 

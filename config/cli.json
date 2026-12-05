@@ -1,0 +1,89 @@
+{
+    "version": 1,
+    "claude": {
+        "model": "claude-opus-5-5",
+        "effort": "xhigh",
+        "autoUpdatesChannel": "stable"
+    },
+    "codex": {
+        "model": "gpt-6.2-astra",
+        "effort": "xhigh"
+    },
+    "roles": [
+        {
+            "name": "main",
+            "label": "메인·계획",
+            "claude": { "thread": { "model": "claude-opus-5-5", "effort": "xhigh" } },
+            "codex": { "thread": { "model": "gpt-6.2-astra", "effort": "xhigh" } }
+        },
+        {
+            "name": "implementer",
+            "label": "구현 위임",
+            "claude": { "inherit": true },
+            "codex": { "inherit": true, "delegate": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "effort": "xhigh" } }
+        },
+        {
+            "name": "scout",
+            "label": "탐색",
+            "body": "agents/cli/scout.md",
+            "description": "넓은 코드베이스 탐색·패턴 검색·빠른 코드 분석을 맡는 읽기 전용 탐색자. 결과를 압축한 맥락으로 반환한다. 파일을 쓰지 않는다.",
+            "claude": { "agent": { "model": "sonnet", "effort": "medium", "tools": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"] } },
+            "codex": { "agent": { "model": "gpt-6.1-sol", "effort": "medium" } }
+        },
+        {
+            "name": "reviewer",
+            "label": "코드 검토",
+            "body": "agents/cli/reviewer.md",
+            "description": "구현된 코드·diff를 대화 맥락 없이 검토하는 읽기 전용 검토자. 정확성·회귀·보안·유지보수 결함을 근거와 함께 반환한다. 파일을 쓰지 않는다.",
+            "claude": {
+                "delegate": { "driverKind": "codex", "model": "gpt-6.2-astra", "effort": "xhigh" },
+                "agent": { "model": "opus", "effort": "xhigh", "tools": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"] }
+            },
+            "codex": {
+                "delegate": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "effort": "xhigh" },
+                "agent": { "model": "gpt-6.2-astra", "effort": "xhigh" }
+            }
+        },
+        {
+            "name": "security-reviewer",
+            "label": "보안 검토",
+            "body": "agents/cli/security-reviewer.md",
+            "description": "저장소의 취약점을 증거 기반으로 찾는 읽기 전용 보안 검토자. 인증·인가·입력 검증·비밀값·권한 경계를 근거와 함께 반환한다. 파일을 쓰지 않는다.",
+            "claude": {
+                "delegate": { "driverKind": "codex", "model": "gpt-6.2-astra", "effort": "xhigh" },
+                "agent": { "model": "opus", "effort": "xhigh", "tools": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"] }
+            },
+            "codex": {
+                "delegate": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "effort": "xhigh" },
+                "agent": { "model": "gpt-6.2-astra", "effort": "xhigh" }
+            }
+        },
+        {
+            "name": "design-drafter",
+            "label": "설계 초안",
+            "body": "agents/design-drafter.md",
+            "description": "구현 전 설계 초안을 쓰는 읽기 전용 설계자. 요구·제약·수락 기준·사용자 결정과 읽을 코드 범위를 받아 대안 비교와 추천 설계를 반환한다. 파일을 쓰지 않으며 설계 문서 확정과 goldfish-review는 메인이 한다.",
+            "claude": {
+                "agent": { "model": "fable", "effort": "xhigh", "tools": ["Read", "Grep", "Glob", "WebSearch", "WebFetch"], "approval": true }
+            },
+            "codex": {
+                "delegate": { "driverKind": "claudeAgent", "model": "claude-fable-5-2", "effort": "xhigh", "approval": true },
+                "agent": { "model": "gpt-6.2-astra", "effort": "xhigh" }
+            }
+        },
+        {
+            "name": "design-reviewer",
+            "label": "설계 검토",
+            "body": "agents/design-reviewer.md",
+            "description": "구현 전 설계 문서를 대화 맥락 없이 한 렌즈로 검토하는 읽기 전용 검토자. goldfish-review 절차에서만 쓴다. 렌즈 파일, 대상 설계 문서 절대경로, 검토 범위, 읽을 파일 목록을 받는다.",
+            "claude": {
+                "delegate": { "driverKind": "codex", "model": "gpt-6.2-astra", "effort": "xhigh" },
+                "agent": { "model": "opus", "effort": "xhigh", "tools": ["Read", "Grep", "Glob"] }
+            },
+            "codex": {
+                "delegate": { "driverKind": "claudeAgent", "model": "claude-opus-5-5", "effort": "xhigh" },
+                "agent": { "model": "gpt-6.2-astra", "effort": "xhigh" }
+            }
+        }
+    ]
+}

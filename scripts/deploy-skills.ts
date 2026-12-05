@@ -1,35 +1,15 @@
 import { cp, lstat, mkdir, mkdtemp, readdir, realpath, rename, rmdir } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AssertDirectoryOrMissing, AssertNoOverlap, GetEntry, OS_METADATA_PATTERN, ResolveExisting } from "./lib/managed";
+import { RenderTarget } from "./lib/render";
 
-const OS_METADATA_PATTERN = /^(?:\.DS_Store|desktop\.ini|Thumbs\.db|\._.*)$/i;
+type SkillTree = { listing: string; rendered: Map<string, Uint8Array> };
 
-async function GetEntry(path: string)
-{
-    try
-    {
-        return await lstat(path);
-    }
-    catch (error)
-    {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT")
-        {
-            return null;
-        }
-
-        throw error;
-    }
-}
-
-function IsWithin(path: string, root: string): boolean
-{
-    const child = relative(root, path);
-    return child === "" || (child !== ".." && !child.startsWith(`..${sep}`) && !isAbsolute(child));
-}
-
-async function ReadTree(root: string, source: boolean): Promise<string>
+async function ReadTree(root: string, source: boolean): Promise<SkillTree>
 {
     const entries: [string, string, string][] = [];
+    const rendered = new Map<string, Uint8Array>();
 
     async function Visit(directory: string): Promise<void>
     {
@@ -51,7 +31,20 @@ async function ReadTree(root: string, source: boolean): Promise<string>
             }
             else if (entry.isFile())
             {
-                const hash = new Bun.CryptoHasher("sha256").update(await Bun.file(path).arrayBuffer()).digest("hex");
+                let content = await Bun.file(path).bytes();
+
+                if (source && name.endsWith(".md"))
+                {
+                    const output = Buffer.from(RenderTarget(new TextDecoder().decode(content), "omp", {}, path));
+
+                    if (!output.equals(content))
+                    {
+                        rendered.set(key, output);
+                        content = output;
+                    }
+                }
+
+                const hash = new Bun.CryptoHasher("sha256").update(content).digest("hex");
                 entries.push([key, "file", hash]);
             }
             else
@@ -67,7 +60,7 @@ async function ReadTree(root: string, source: boolean): Promise<string>
     }
 
     await Visit(root);
-    return JSON.stringify(entries);
+    return { listing: JSON.stringify(entries), rendered };
 }
 
 const checkOnly = process.argv[2] === "--check";
@@ -84,27 +77,11 @@ try
     const configDir = await realpath(resolve(configArgument));
     const sourceRoot = await realpath(fileURLToPath(new URL("../skills", import.meta.url)));
     const okfSource = await realpath(fileURLToPath(new URL("../okf", import.meta.url)));
-    const okfDestination = join(configDir, "okf");
-    const okfTarget = await GetEntry(okfDestination) ? await realpath(okfDestination) : okfDestination;
-
-    if (IsWithin(okfTarget, okfSource) || IsWithin(okfSource, okfTarget))
-    {
-        throw new Error("source and destination OKF directories must not overlap");
-    }
+    AssertNoOverlap(okfSource, await ResolveExisting(join(configDir, "okf")), "OKF directories");
 
     const skillsRoot = join(configDir, "skills");
-
-    if (IsWithin(skillsRoot, sourceRoot) || IsWithin(sourceRoot, skillsRoot))
-    {
-        throw new Error("source and destination skills directories must not overlap");
-    }
-
-    const skillsEntry = await GetEntry(skillsRoot);
-
-    if (skillsEntry && !skillsEntry.isDirectory())
-    {
-        throw new Error(`refusing linked or non-directory skills root: ${skillsRoot}`);
-    }
+    AssertNoOverlap(sourceRoot, skillsRoot, "skills directories");
+    await AssertDirectoryOrMissing(skillsRoot, "skills root");
 
     if (!checkOnly)
     {
@@ -127,12 +104,7 @@ try
         }
 
         const destination = join(skillsRoot, name);
-        const destinationEntry = await GetEntry(destination);
-
-        if (destinationEntry && !destinationEntry.isDirectory())
-        {
-            throw new Error(`refusing linked or non-directory skill: ${destination}`);
-        }
+        const destinationEntry = await AssertDirectoryOrMissing(destination, "skill");
 
         if (checkOnly)
         {
@@ -141,7 +113,7 @@ try
 
         const sourceTree = await ReadTree(source, true);
 
-        if (destinationEntry && sourceTree === await ReadTree(destination, false))
+        if (destinationEntry && sourceTree.listing === (await ReadTree(destination, false)).listing)
         {
             console.log(`  unchanged skill: ${name}`);
             continue;
@@ -154,6 +126,11 @@ try
         try
         {
             await cp(source, staged, { recursive: true, force: false, errorOnExist: true, filter: path => !OS_METADATA_PATTERN.test(basename(path)) });
+
+            for (const [key, content] of sourceTree.rendered)
+            {
+                await Bun.write(join(staged, key), content);
+            }
 
             if (destinationEntry)
             {
