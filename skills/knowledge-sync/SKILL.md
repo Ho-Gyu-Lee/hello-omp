@@ -24,7 +24,7 @@ description: hello-omp 설정 레포의 원격 변경(공유 지식·OMP 설정�
 ## 0. 준비
 
 1. `W`를 만듭니다.
-2. `C/skills/knowledge-sync/scripts/sync-check.ts`를 `W/sync-check.ts`로 복사합니다. 이후 검사는 모두 `bun W/sync-check.ts …`로 실행합니다. setup이 실행 도중 스킬을 새 버전으로 바꿔도 같은 버전으로 전후를 비교하기 위해서입니다.
+2. `C/skills/knowledge-sync/scripts/sync-check.ts`를 `W/sync-check.ts`로 복사합니다. 이후 검사는 모두 `bun W/sync-check.ts …`로 실행합니다. setup이 실행 도중 스킬을 새 버전으로 바꿔도 같은 버전으로 전후를 비교하기 위해서입니다. 다음 실행이 읽는 적용 완료 기록만은 예외로, 7단계 항목 5에서 setup이 배포한 검사기로 씁니다.
 
 ## 1. 사전 점검 (아무것도 바꾸지 않음)
 
@@ -172,7 +172,7 @@ description: hello-omp 설정 레포의 원격 변경(공유 지식·OMP 설정�
 4. 레포 상태를 확인합니다.
    - `git -C R status`와 `git -C R log --oneline -3`.
    - `git -C R stash list`가 `W/stash-list-before.txt`와 같은지 확인합니다. 차이는 남겨 둔 이 실행의 stash 하나뿐이어야 합니다.
-5. setup 출력에 `[8/8]`의 `settings verified:` 줄이 있고(setup이 끝까지 실행됨) 이 단계 항목 1의 `verify`에 `missing`·`changed`가 없으면 `bun W/sync-check.ts mark-applied R C W`로 현재 HEAD, 설정 폴더 `C`의 실제 경로, 기록 시각, `W`의 이름을 `C/.knowledge-sync-applied.json`에 원자적으로 씁니다(이전 기록을 대체합니다). `[8/8]`의 경고는 보고하되 이 기록을 막지 않습니다. 다음 실행은 이 기록으로 같은 설정 폴더에 적용이 끝났는지 판단합니다. setup은 이 파일을 지우거나 고치지 않으며, `W`를 지워도 기록은 남습니다.
+5. setup 출력에 `[8/8]`의 `settings verified:` 줄이 있고(setup이 끝까지 실행됨) 이 단계 항목 1의 `verify`에 `missing`·`changed`가 없으면 setup이 배포한 검사기로 `bun C/skills/knowledge-sync/scripts/sync-check.ts mark-applied R C W`를 실행해 현재 HEAD, 설정 폴더 `C`의 실제 경로, 기록 시각, `W`의 이름을 `C/.knowledge-sync-applied.json`에 원자적으로 씁니다(이전 기록을 대체합니다). 이 기록을 읽는 쪽은 다음 실행이 0단계에서 복사할 검사기, 곧 이번 setup이 배포한 버전입니다. `W/sync-check.ts`는 setup 전 버전이라 기록 위치나 형식이 다를 수 있으므로 이 기록에 쓰지 않습니다. 이어서 같은 검사기로 `bun C/skills/knowledge-sync/scripts/sync-check.ts is-applied R C`가 성공하는지 확인합니다. `[8/8]`의 경고는 보고하되 이 기록을 막지 않습니다. 다음 실행은 이 기록으로 같은 설정 폴더에 적용이 끝났는지 판단합니다. setup은 이 파일을 지우거나 고치지 않으며, `W`를 지워도 기록은 남습니다.
 
 ## 8. 보고
 
