@@ -1,12 +1,14 @@
-// sources.json (manifest v1): what the published map was built from and which files it consists of.
+// sources.json: what the published map was built from and which files it consists of.
 // Format reference: references/manifest.md. publish.ts writes it, status.ts reads it.
-import { GetEntry } from "./files.ts";
+import { FoldName, GetEntry, WorkTaskOf } from "./files.ts";
 import type { Input } from "./inputs.ts";
 import { RecordedPathProblem } from "./inputs.ts";
-import { ParseProvenance, PROVENANCE_KEYS } from "./media.ts";
+import { ParseDescription, PROVENANCE_KEYS } from "./media.ts";
 import { AsArray, AsBoolean, AsNumber, AsObject, AsSha256, AsString, AsStringArray } from "./validate.ts";
 
-export const MANIFEST_SCHEMA = "project-map/sources-1";
+export const MANIFEST_SCHEMA = "project-map/sources-2";
+export const LEGACY_MANIFEST_SCHEMA = "project-map/sources-1";
+const LEGACY_UPDATE_PATH_KEYS = ["work", "receipt", "build", "browserGate"];
 export const MANIFEST_FILE = "sources.json";
 export const RECEIPT_SCHEMA = "project-map/publication-1";
 export const REQUIRED_GATES = ["validate", "deliver", "check", "browser-check"];
@@ -27,6 +29,13 @@ export interface FileRecord
     sha256: string;
 }
 
+export interface RecordedFile
+{
+    path: string | null;
+    task: string | null;
+    sha256: string | null;
+}
+
 // How a visual came to be: what it shows, its source type, when, from which snapshot/build/commit and by what method.
 export interface MediaProvenance
 {
@@ -40,8 +49,7 @@ export interface MediaProvenance
     // why identity is null; null otherwise
     identityReason: string | null;
     method: string;
-    // evidence receipt, project-relative path (usually inside the work directory); null when there is none
-    evidence: string | null;
+    evidence: RecordedFile | null;
 }
 
 export interface MediaRecord extends FileRecord, MediaProvenance
@@ -60,8 +68,7 @@ export interface ViewRecord
 {
     json: FileRecord;
     html: FileRecord;
-    // finalize summary in the work directory that passed for these bytes; null when none is known
-    receipt: string | null;
+    receipt: RecordedFile | null;
     gates: Record<string, string> | null;
 }
 
@@ -78,10 +85,7 @@ export interface UpdateRecord
     id: string;
     date: string;
     publishedAt: string;
-    work: string;
-    receipt: string;
-    build: string;
-    browserGate: string;
+    stageSha256: string | null;
     browserScope: string;
     snapshotBefore: string | null;
     snapshotAfter: string;
@@ -91,7 +95,7 @@ export interface UpdateRecord
 
 export interface Manifest
 {
-    schema: typeof MANIFEST_SCHEMA;
+    schema: typeof MANIFEST_SCHEMA | typeof LEGACY_MANIFEST_SCHEMA;
     project: { name: string };
     // project-relative path of the durable map directory
     map: string;
@@ -123,7 +127,7 @@ export function CollectPublishedFiles(manifest: Manifest): FileRecord[]
 
 export function IsManifest(value: unknown): value is Manifest
 {
-    return typeof value === "object" && value !== null && "schema" in value && value.schema === MANIFEST_SCHEMA;
+    return typeof value === "object" && value !== null && "schema" in value && (value.schema === MANIFEST_SCHEMA || value.schema === LEGACY_MANIFEST_SCHEMA);
 }
 
 function ParseFileRecord(value: unknown, label: string, mapRelative: string): FileRecord
@@ -148,6 +152,76 @@ function ParseFileRecord(value: unknown, label: string, mapRelative: string): Fi
 function ParseFileRecords(value: unknown, label: string, mapRelative: string): FileRecord[]
 {
     return AsArray(value, label).map((item, index) => ParseFileRecord(item, `${label}[${index}]`, mapRelative));
+}
+
+function ParseRecordedFile(value: unknown, label: string): RecordedFile
+{
+    const record = AsObject(value, label);
+    const path = record.path === null ? null : AsString(record.path, `${label}.path`);
+    const task = record.task === null ? null : AsString(record.task, `${label}.task`);
+
+    if ((path === null) === (task === null))
+    {
+        throw new Error(`${label}: exactly one of path and task must be set`);
+    }
+
+    if (path !== null)
+    {
+        const problem = RecordedPathProblem(path, false);
+
+        if (problem !== null)
+        {
+            throw new Error(`${label}: ${problem}`);
+        }
+
+        if (WorkTaskOf(path) !== null)
+        {
+            throw new Error(`${label}: a file in a work directory is recorded by its task, not by its path: "${path}"`);
+        }
+    }
+
+    return { path, task, sha256: record.sha256 === null ? null : AsSha256(record.sha256, `${label}.sha256`) };
+}
+
+interface LegacyWork
+{
+    prefix: string;
+    task: string;
+}
+
+function LegacyWorks(updates: unknown): LegacyWork[]
+{
+    return AsArray(updates, "sources.json updates").map((item, index) => AsObject(item, `sources.json updates[${index}]`)).filter(update => typeof update.work === "string" && typeof update.id === "string").map(update => ({ prefix: FoldName(`${update.work as string}/`), task: update.id as string }));
+}
+
+function LegacyRecordedFile(path: string, label: string, works: LegacyWork[]): RecordedFile
+{
+    const folded = FoldName(path);
+    const task = works.find(work => folded.startsWith(work.prefix))?.task ?? WorkTaskOf(path);
+
+    if (task !== null)
+    {
+        return { path: null, task, sha256: null };
+    }
+
+    const problem = RecordedPathProblem(path, false);
+
+    if (problem !== null)
+    {
+        throw new Error(`${label}: ${problem}, and it lies in no work directory that updates[] records`);
+    }
+
+    return { path, task: null, sha256: null };
+}
+
+function ParseRecorded(value: unknown, label: string, legacyWorks: LegacyWork[] | null): RecordedFile | null
+{
+    if (value === null)
+    {
+        return null;
+    }
+
+    return legacyWorks !== null ? LegacyRecordedFile(AsString(value, label), label, legacyWorks) : ParseRecordedFile(value, label);
 }
 
 function ParseInputRecords(value: unknown): Input[]
@@ -180,10 +254,14 @@ export function ParseManifest(value: unknown): Manifest
 {
     const manifest = AsObject(value, "sources.json");
 
-    if (manifest.schema !== MANIFEST_SCHEMA)
+    const isLegacy = manifest.schema === LEGACY_MANIFEST_SCHEMA;
+
+    if (manifest.schema !== MANIFEST_SCHEMA && !isLegacy)
     {
-        throw new Error(`sources.json schema is not ${MANIFEST_SCHEMA}`);
+        throw new Error(`sources.json schema is neither ${MANIFEST_SCHEMA} nor ${LEGACY_MANIFEST_SCHEMA}`);
     }
+
+    const legacyWorks = isLegacy ? LegacyWorks(manifest.updates) : null;
 
     const mapRelative = AsString(manifest.map, "sources.json map");
     const project = AsObject(manifest.project, "sources.json project");
@@ -211,13 +289,13 @@ export function ParseManifest(value: unknown): Manifest
         views[id] = {
             json: ParseFileRecord(view.json, `${label}.json`, mapRelative),
             html: ParseFileRecord(view.html, `${label}.html`, mapRelative),
-            receipt: view.receipt === null ? null : AsString(view.receipt, `${label}.receipt`),
+            receipt: ParseRecorded(view.receipt, `${label}.receipt`, legacyWorks),
             gates: gates === null ? null : Object.fromEntries(Object.entries(gates).map(([name, result]) => [name, AsString(result, `${label}.gates.${name}`)]))
         };
     }
 
     return {
-        schema: MANIFEST_SCHEMA,
+        schema: isLegacy ? LEGACY_MANIFEST_SCHEMA : MANIFEST_SCHEMA,
         project: { name: AsString(project.name, "sources.json project.name") },
         map: mapRelative,
         basis: { label: AsString(basis.label, "sources.json basis.label"), written: AsString(basis.written, "sources.json basis.written") },
@@ -243,8 +321,9 @@ export function ParseManifest(value: unknown): Manifest
             media: AsArray(published.media, "sources.json published.media").map((item, index) =>
             {
                 const label = `sources.json published.media[${index}]`;
-                const fields = Object.fromEntries(Object.entries(AsObject(item, label)).filter(([key]) => PROVENANCE_KEYS.includes(key)));
-                return { ...ParseFileRecord(item, label, mapRelative), bytes: AsNumber(AsObject(item, label).bytes, `${label}.bytes`), ...ParseProvenance(fields, label) };
+                const entry = AsObject(item, label);
+                const fields = Object.fromEntries(Object.entries(entry).filter(([key]) => PROVENANCE_KEYS.includes(key)));
+                return { ...ParseFileRecord(item, label, mapRelative), bytes: AsNumber(entry.bytes, `${label}.bytes`), ...ParseDescription(fields, label), evidence: ParseRecorded(entry.evidence, `${label}.evidence`, legacyWorks) };
             })
         },
         design: { template: { id: AsString(template.id, "sources.json design.template.id"), version }, tokens: AsObject(design.tokens, "sources.json design.tokens") },
@@ -256,9 +335,17 @@ export function ParseManifest(value: unknown): Manifest
             AsString(update.id, `${label}.id`);
             AsString(update.date, `${label}.date`);
 
-            // the remaining fields are history for people; they are carried forward unchanged
-            const record = update as unknown as UpdateRecord;
-            return record;
+            if (isLegacy)
+            {
+                return { ...Object.fromEntries(Object.entries(update).filter(([key]) => !LEGACY_UPDATE_PATH_KEYS.includes(key))), stageSha256: null } as unknown as UpdateRecord;
+            }
+
+            if (update.stageSha256 !== null)
+            {
+                AsSha256(update.stageSha256, `${label}.stageSha256`);
+            }
+
+            return update as unknown as UpdateRecord;
         })
     };
 }
@@ -301,9 +388,9 @@ export async function ReadManifestFile(path: string, mapRelative: string, reader
 
     const schema = typeof parsed === "object" && parsed !== null && "schema" in parsed ? parsed.schema : undefined;
 
-    if (typeof schema === "string" && schema.startsWith("project-map/") && schema !== MANIFEST_SCHEMA)
+    if (typeof schema === "string" && schema.startsWith("project-map/") && schema !== MANIFEST_SCHEMA && schema !== LEGACY_MANIFEST_SCHEMA)
     {
-        throw new Error(`${path} is a project-map manifest of another version (${schema}); this project-map writes ${MANIFEST_SCHEMA}. If it comes from a newer project-map, update the skill; otherwise ${RECOVERY}${after}`);
+        throw new Error(`${path} is a project-map manifest of another version (${schema}); this project-map writes ${MANIFEST_SCHEMA} and reads ${LEGACY_MANIFEST_SCHEMA}. If it comes from a newer project-map, update the skill; otherwise ${RECOVERY}${after}`);
     }
 
     if (!IsManifest(parsed))
@@ -319,7 +406,7 @@ export async function ReadManifestFile(path: string, mapRelative: string, reader
     }
     catch (error)
     {
-        throw new Error(`${path} is a ${MANIFEST_SCHEMA} manifest but is not valid (${error instanceof Error ? error.message : String(error)}); ${RECOVERY}${after}`);
+        throw new Error(`${path} is a ${String(schema)} manifest but is not valid (${error instanceof Error ? error.message : String(error)}); ${RECOVERY}${after}`);
     }
 
     if (manifest.map !== mapRelative)

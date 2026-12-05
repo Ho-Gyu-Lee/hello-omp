@@ -199,6 +199,12 @@ export function FoldName(name: string): string
     return name.normalize("NFC").toLowerCase().toUpperCase().toLowerCase().normalize("NFC");
 }
 
+export function WorkTaskOf(projectRelative: string): string | null
+{
+    const segments = projectRelative.split("/");
+    return segments.length > 1 && FoldName(segments[0]) === ".omp-artifacts" ? segments[1] : null;
+}
+
 // Refuses links (symbolic links and Windows junctions): lstat every existing segment from base (exclusive) down to target.
 // A segment that does not exist ends the walk: nothing below it can be a link. target must be inside base.
 export async function AssertNoLinks(base: string, target: string, label: string): Promise<void>

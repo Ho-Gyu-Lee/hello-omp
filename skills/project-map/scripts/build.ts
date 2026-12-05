@@ -5,7 +5,7 @@
 import { existsSync, statSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
-import { HashStage, IsWithin, ParseArguments, RelativePosix, RunCli, Sha256Hex, WalkFiles, WriteJson } from "./lib/files.ts";
+import { FoldName, HashStage, IsWithin, ParseArguments, RelativePosix, RunCli, Sha256Hex, WalkFiles, WriteJson } from "./lib/files.ts";
 import { ComputeInputs, ScopeForMap, ValidateScope, type Input } from "./lib/inputs.ts";
 import { ResolveMap, ResolveWork } from "./lib/location.ts";
 
@@ -529,6 +529,12 @@ function CheckHref(path: string, href: string): void
 
     const absolute = resolve(PATHS.mapDirectory, decoded);
 
+    if (EntersWorkFolder(RelativePosix(PATHS.projectRoot, absolute)))
+    {
+        Fail(path, `href must not point into .omp-artifacts, a work folder the user deletes whenever it is no longer needed: ${href}`);
+        return;
+    }
+
     if (IsWithin(absolute, PATHS.mapDirectory))
     {
         const inside = RelativePosix(PATHS.mapDirectory, absolute);
@@ -611,13 +617,18 @@ function MediaFile(extensions: string[]): Reader<string>
     };
 }
 
+function EntersWorkFolder(relativePath: string): boolean
+{
+    return relativePath.split("/").some(segment => FoldName(segment) === ".omp-artifacts");
+}
+
 // A project-root-relative POSIX path; it may start with "../<sibling>/" for a sibling repository.
 function CheckProjectPath(path: string, value: string): boolean
 {
     const segments = value.replace(/\/+$/, "").split("/");
     const isBad = value === "" || value.includes("\\") || value.startsWith("/") || /^[A-Za-z]:/.test(value) || /\s$|^\s/.test(value)
         || segments.slice(1).some(segment => segment === ".." || segment === "." || segment === "")
-        || (segments[0] === ".." && segments.length === 1) || segments.includes(".omp-artifacts");
+        || (segments[0] === ".." && segments.length === 1) || EntersWorkFolder(value);
 
     if (isBad)
     {

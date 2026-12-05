@@ -1,16 +1,17 @@
-# sources.json (manifest v1)과 게시 영수증
+# sources.json과 게시 영수증
 
 지도 디렉터리의 `sources.json`은 게시된 지도가 무엇에서 만들어졌고 어떤 파일로 이루어져 있는지의 기록이다. 읽는 화면(`index.html`)에는 들어가지 않는다. `publish.ts`가 마지막에 쓰고 `status.ts`가 읽는다. 손으로 고치지 않는다(고치면 다음 게시가 "init 뒤에 바뀜"으로 멈추고, status는 형식 오류를 `problems[]`로 보고한다).
 
 - 경로는 모두 프로젝트 루트 기준 POSIX 상대 경로다. 절대 경로와 PC 이름은 저장하지 않는다. 게시 파일의 경로는 모두 `<map>/`로 시작하고 `..` 구간이 없어야 하며, 입력 파일의 경로만 `../<형제 저장소>/…` 한 단계를 가질 수 있다. status와 publish는 읽을 때 이 규칙을 검사하고 어긋난 경로는 열지 않는다.
+- 작업 디렉터리(`.omp-artifacts/` 아래와 `--work`) 안의 파일은 경로로 남기지 않는다. 사용자가 필요 없을 때 통째로 지우는 곳이라 그 경로는 곧 끊기기 때문이다. 영수증과 근거 파일은 아래 「기록 파일」 형식으로 작업 디렉터리 이름과 해시만 남긴다.
 - 해시는 소문자 SHA-256 16진수다. 게시 파일은 원시 바이트 해시, 입력 파일은 아래 `mode`에 따른 해시다.
-- 이전 형식은 이어받지 않는다. `schema`가 다른 파일(또는 JSON이 아닌 파일)은 게시 때 통째로 대체되고 내용은 가져오지 않는다. 같은 `schema`인데 형식이 틀린 파일은 이력을 잃지 않도록 게시가 멈춘다.
+- `project-map/sources-1`은 읽을 때 이 형식으로 바꾼다. 경로였던 `receipt`·`evidence`는 기록 파일이 되며 해시는 알 수 없어 `null`이다. 그 경로가 `updates[].work`에 기록된 작업 디렉터리(프로젝트 밖도 포함) 아래나 `.omp-artifacts/` 아래에 있으면 그 작업 ID로 바꾸고, 어느 작업 디렉터리에도 없으면 프로젝트 경로로 남긴다. 어느 쪽도 아닌 경로(작업 디렉터리 기록이 없는 `../…` 등)는 읽기를 멈춘다. `updates[]`의 `work`·`receipt`·`build`·`browserGate`는 지워지고 `stageSha256`은 `null`이 된다. 다음 게시는 내용이 같아도 이 형식으로 다시 쓴다. JSON이고 `schema`가 `project-map/`으로 시작하지 않는 외부 형식은 게시 때 통째로 대체되고 내용은 가져오지 않는다. 이 형식인데 형식이 틀린 파일은 이력을 잃지 않도록 게시가 멈춘다.
 
 ## 필드
 
 | 필드 | 내용 |
 |---|---|
-| `schema` | `project-map/sources-1` |
+| `schema` | `project-map/sources-2`(`project-map/sources-1`도 읽는다) |
 | `project.name` | `src/map.config.json`의 `project.name` |
 | `map` | 지도 디렉터리(예: `docs/project-map`). status와 publish는 `--map`과 같은지 확인한다 |
 | `basis` | `{ label, written }`: `map.config.json`의 `basis` 그대로 |
@@ -42,10 +43,17 @@
 - 항상 제외: `.omp-artifacts/` 아래 전부, 지도 디렉터리 안의 파일 전부(`ScopeForMap`이 지도 디렉터리를 넘기고, `ComputeInputs`가 파일 경로에서 지도 깊이에 있는 디렉터리가 지도 디렉터리 자신인지 장치·파일 ID로 판정한다. ID가 0이나 모두 1인 볼륨과 Windows에서는 디스크 철자로 돌려받은 실제 경로도 같아야 한다). 지도 `index.html`이 snapshot을 품기 때문에 지도 자신은 입력이 될 수 없다.
 - 심볼릭 링크와 Windows 정션은 따라가지 않는다. git이 나열한 파일이라도 링크 디렉터리 아래에 있으면 입력이 아니다(git for Windows는 정션 안의 파일도 나열한다). 글자만으로 된 include 파일이 링크를 거치면 오류다. 작업 트리에서 지워진 추적 파일은 입력이 아니다.
 
+### 기록 파일
+
+`published.views.<id>.receipt`와 `published.media[].evidence`는 `{ path, task, sha256 }`다.
+
+- 작업 디렉터리 안의 파일은 `path: null`, `task`에 작업 디렉터리 이름(작업 ID)을 둔다. 그 밖의 프로젝트 파일은 `path`에 프로젝트 상대 경로, `task: null`이다. 둘 중 정확히 하나만 값이 있다.
+- `sha256`은 게시할 때 계산한 원시 SHA-256이다. `sources-1`에서 바꾼 기록만 `null`이다.
+
 ### `published.views.<id>`
 
 - `json`, `html`: `{ path, sha256 }`(`<id>.architecture.json`, `<id>.html`).
-- `receipt`: 이 바이트가 통과한 Archify finalize 요약의 프로젝트 상대 경로(작업 디렉터리 안). 알 수 없으면 `null`.
+- `receipt`: 이 바이트가 통과한 Archify finalize 요약의 기록 파일(위). 알 수 없으면 `null`.
 - `gates`: 그 요약의 `gates`(`validate`, `deliver`, `check`, `browser-check` 등). 알 수 없으면 `null`.
 - 이전 `sources.json`(이 형식)이 같은 바이트를 기록해 두었으면 그 `receipt`와 `gates`를 이어받는다.
 - 이전 `sources.json`이 있는데 stage 바이트가 거기 기록된 바이트와 다르면, stage가 durable 파일과 같아도(손으로 고쳤거나, 줄바꿈이 바뀐 체크아웃) 그 바이트에 맞는 finalize 요약이 있어야 게시된다. 없으면 멈춘다. 반대로 stage 바이트가 기록된 바이트와 같으면(손으로 고친 durable 뷰를 기록된 바이트로 되돌려 stage에 둔 경우) 새 요약 없이 게시되고 기록된 `receipt`와 `gates`를 이어받는다.
@@ -67,12 +75,12 @@
 - `identity`: 촬영한 시점의 snapshot ID, 빌드 ID 또는 커밋. 프로젝트에서 찍은 것이 아니면(목업, 컨셉 아트, 레퍼런스, 생성 이미지) `null`.
 - `identityReason`: `identity`가 `null`일 때만 쓰고 이유를 적는다. `identity`가 있으면 `null`이다.
 - `method`: 촬영 방법(장면이나 실행기와 찍은 방식).
-- `evidence`: 근거 영수증의 프로젝트 상대 경로(보통 작업 디렉터리 안, `..` 없음). 없으면 `null`. 경로가 있으면 파일이 실제로 있어야 한다.
+- `evidence`: 근거 영수증의 기록 파일(위). 없으면 `null`. `media.json`에는 프로젝트 상대 경로(`..` 없음)로 쓰고 그 파일이 실제로 있어야 한다. 게시가 해시를 계산해 작업 디렉터리 안이면 작업 디렉터리 이름과 해시만, 밖이면 경로와 해시를 남긴다.
 - 작성은 `W/media.json`에서 한다(아래). 항목에는 그 파일의 원시 `sha256`이 필수라서, 바이트가 바뀐 뒤에는 이전 바이트용 항목을 쓸 수 없다. 바이트가 바뀌지 않은 자료는 이전 게시에 기록된 출처를 이어받는다. 이전 기록이 없는 기존 파일(다른 도구가 만든 지도에서 온 파일)은 `media.json`에 항목이 있어야 한다.
 
 ### `updates[]`
 
-게시 한 번에 항목 하나: `number`(그 작업 디렉터리의 게시 번호), `id`(작업 디렉터리 이름), `date`, `publishedAt`, `work`, `receipt`(`publication-<n>.json`), `build`(`build/build.json`), `browserGate`, `browserScope`(브라우저 확인 범위), `snapshotBefore`(이전 manifest의 snapshot 또는 `null`), `snapshotAfter`, `copied`(복사한 파일 수), `leftInPlace`(지우지 않고 남긴 파일 수). `work`, `receipt`, `build`, `browserGate`는 프로젝트 상대 경로이며 보통 `.omp-artifacts/<task-id>/...`다.
+게시 한 번에 항목 하나: `number`(그 작업 디렉터리의 게시 번호), `id`(작업 디렉터리 이름), `date`, `publishedAt`, `stageSha256`(빌드와 브라우저 확인이 함께 보증한 stage 전체 해시), `browserScope`(브라우저 확인 범위), `snapshotBefore`(이전 manifest의 snapshot 또는 `null`), `snapshotAfter`, `copied`(복사한 파일 수), `leftInPlace`(지우지 않고 남긴 파일 수). 게시 영수증은 작업 디렉터리 `id`의 `publication-<number>.json`이다.
 
 ## init의 세 모드
 
@@ -86,7 +94,7 @@
 
 `adopt`에서는 스캐폴드 페이지가 쓰는 `media/` 파일이 stage에 없으므로 직접 넣고 `media.json`을 쓴다. 기존 `sources.json`은 `before/`와 `stage/`에 복사되지만 게시되지 않고 새 형식으로 대체된다. 그 지도의 뷰는 finalize 요약이 있거나 `publish.ts --adopt`로 받아들여야 게시된다.
 
-init은 아무것도 만들기 전에 기존 `sources.json`을 publish와 같은 규칙(`ReadManifestFile`, 한 함수)으로 읽는다. JSON으로 읽히지 않거나(병합 충돌 표식, 잘림), 다른 `project-map/` 버전이거나, 이 형식인데 형식이 틀리거나, `map`이 `--map`과 다르면 "repair it, or move it away" 메시지로 멈추고 `W`를 만들지 않는다. 버전 관리의 이전 본이나 마지막 게시본으로 고친 뒤 init을 다시 한다. 고칠 수 없어 옮기면 이력이 처음부터 시작된다: 이어받을 영수증과 출처 기록이 없으므로 게시에는 모든 뷰의 통과한 finalize 요약(새 작업 디렉터리 안)과 모든 `media/` 파일의 `media.json` 항목이 필요하다. 외부 형식(JSON이고 `schema`가 `project-map/`으로 시작하지 않음)은 통과하고 게시 때 대체된다.
+init은 아무것도 만들기 전에 기존 `sources.json`을 publish와 같은 규칙(`ReadManifestFile`, 한 함수)으로 읽는다. JSON으로 읽히지 않거나(병합 충돌 표식, 잘림), `sources-1`·`sources-2`가 아닌 다른 `project-map/` 버전이거나, 이 형식인데 형식이 틀리거나, `map`이 `--map`과 다르면 "repair it, or move it away" 메시지로 멈추고 `W`를 만들지 않는다. 버전 관리의 이전 본이나 마지막 게시본으로 고친 뒤 init을 다시 한다. 고칠 수 없어 옮기면 이력이 처음부터 시작된다: 이어받을 영수증과 출처 기록이 없으므로 게시에는 모든 뷰의 통과한 finalize 요약(새 작업 디렉터리 안)과 모든 `media/` 파일의 `media.json` 항목이 필요하다. 외부 형식(JSON이고 `schema`가 `project-map/`으로 시작하지 않음)은 통과하고 게시 때 대체된다.
 
 init은 임시 디렉터리 `W/init.tmp`에서 만든 뒤 `W/before.sha256.txt`, `W/before/`, `W/stage/` 순으로 옮기고 `stage/`가 마지막이다. `stage/`가 있고 `init.tmp`가 없으면 끝난 init이다. 중간에 끊긴 init은 `init.tmp`나 `before/`만 남기고, 다시 실행하면 "an earlier init … did not finish" 메시지로 멈춘다. 그 작업 디렉터리에는 init의 부분 복사본뿐이므로 새 `--work`로 init을 다시 한다.
 

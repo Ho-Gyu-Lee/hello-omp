@@ -400,7 +400,7 @@ async function ProveViews(work: string, location: MapLocation, files: PlannedFil
             adopted.push(id);
         }
 
-        const receipt = match !== null ? RelativePosix(location.projectRoot, match.path) : matchesRecord ? recorded.receipt : null;
+        const receipt = match !== null ? { path: null, task: basename(work), sha256: await Sha256File(match.path) } : matchesRecord ? recorded.receipt : null;
 
         views[id] = {
             json: { path: ProjectPath(location.mapRelative, json.path), sha256: json.stageSha256 },
@@ -624,7 +624,6 @@ async function BuildPublished(stage: string, location: MapLocation, files: Plann
 async function PublishLocked(location: MapLocation, work: string, receiptArgument: string | undefined, isAdoptAllowed: boolean): Promise<void>
 {
     const stage = join(work, "stage");
-    const workRelative = RelativePosix(location.projectRoot, work);
 
     // the durable map: links inside it are refused before anything is planned
     const mapEntry = await GetEntry(location.mapDirectory);
@@ -735,10 +734,7 @@ async function PublishLocked(location: MapLocation, work: string, receiptArgumen
         id: basename(work),
         date: new Date().toLocaleDateString("sv-SE"),
         publishedAt,
-        work: workRelative,
-        receipt: `${workRelative}/publication-${number}.json`,
-        build: `${workRelative}/build/build.json`,
-        browserGate: `${workRelative}/BrowserGate.json`,
+        stageSha256: build.stageSha256,
         browserScope: gate.scope,
         snapshotBefore: previous?.snapshot ?? null,
         snapshotAfter: build.snapshot,

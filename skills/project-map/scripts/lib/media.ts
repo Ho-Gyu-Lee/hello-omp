@@ -1,9 +1,9 @@
 // Capture provenance of the visuals in media/: what each file shows, where it came from and how it was made.
 // The agent authors W/media.json; publish.ts validates it and records the fields in sources.json published.media[].
-import { join } from "node:path";
-import { GetEntry, ReadJson } from "./files.ts";
+import { basename, join } from "node:path";
+import { GetEntry, IsWithin, ReadJson, Sha256File, WorkTaskOf } from "./files.ts";
 import { RecordedPathProblem } from "./inputs.ts";
-import type { MediaProvenance } from "./manifest.ts";
+import type { MediaProvenance, MediaRecord, RecordedFile } from "./manifest.ts";
 import { AsObject, AsSha256, AsString } from "./validate.ts";
 import type { JsonObject } from "./validate.ts";
 
@@ -17,6 +17,8 @@ export interface AuthoredMedia
     provenance: MediaProvenance;
     sha256: string;
 }
+
+export type MediaDescription = Omit<MediaProvenance, "evidence">;
 
 function AsText(value: unknown, label: string): string
 {
@@ -59,7 +61,7 @@ function AsProjectPath(value: unknown, label: string): string
 
 // identity names what the visual was captured from (snapshot id, build id, commit). A visual that was not captured from
 // the project (mockup, concept art, reference, generated image) states null and says why in identityReason.
-export function ParseProvenance(value: unknown, label: string): MediaProvenance
+export function ParseDescription(value: unknown, label: string): MediaDescription
 {
     const entry: JsonObject = AsObject(value, label);
     const unknown = Object.keys(entry).filter(key => !PROVENANCE_KEYS.includes(key) && key !== "sha256");
@@ -88,8 +90,7 @@ export function ParseProvenance(value: unknown, label: string): MediaProvenance
         capturedAt: AsDate(entry.capturedAt, `${label} capturedAt`),
         identity,
         identityReason: hasReason ? AsText(entry.identityReason, `${label} identityReason`) : null,
-        method: AsText(entry.method, `${label} method`),
-        evidence: entry.evidence === null ? null : AsProjectPath(entry.evidence, `${label} evidence`)
+        method: AsText(entry.method, `${label} method`)
     };
 }
 
@@ -122,51 +123,41 @@ export async function ReadMediaProvenance(work: string, projectRoot: string): Pr
     for (const key of Object.keys(entries).sort())
     {
         const label = `${MEDIA_FILE} "${key}"`;
-        const entry = ParseProvenance(entries[key], label);
-        const sha256 = AsSha256(AsObject(entries[key], label).sha256, `${label} sha256`);
+        const entry = AsObject(entries[key], label);
+        const description = ParseDescription(entry, label);
+        const sha256 = AsSha256(entry.sha256, `${label} sha256`);
+        let evidence: RecordedFile | null = null;
 
         if (entry.evidence !== null)
         {
-            const evidence = await GetEntry(join(projectRoot, ...entry.evidence.split("/")));
+            const evidencePath = AsProjectPath(entry.evidence, `${label} evidence`);
+            const absolute = join(projectRoot, ...evidencePath.split("/"));
+            const file = await GetEntry(absolute);
 
-            if (evidence === null || !evidence.isFile())
+            if (file === null || !file.isFile())
             {
-                throw new Error(`${MEDIA_FILE} "${key}": evidence file does not exist: ${entry.evidence}`);
+                throw new Error(`${label}: evidence file does not exist: ${evidencePath}`);
             }
+
+            const task = IsWithin(absolute, work) ? basename(work) : WorkTaskOf(evidencePath);
+            evidence = { path: task === null ? evidencePath : null, task, sha256: await Sha256File(absolute) };
         }
 
-        provenance.set(key, { provenance: entry, sha256 });
+        provenance.set(key, { provenance: { ...description, evidence }, sha256 });
     }
 
     return provenance;
 }
 
-// Provenance an earlier publication recorded for exactly these bytes of this path; null when none is recorded or it is not valid.
-export function CarriedProvenance(media: unknown, projectPath: string, sha256: string): MediaProvenance | null
+// Provenance an earlier publication recorded for exactly these bytes of this path; null when none is recorded.
+export function CarriedProvenance(media: MediaRecord[] | undefined, projectPath: string, sha256: string): MediaProvenance | null
 {
-    if (!Array.isArray(media))
+    const record = media?.find(item => item.path === projectPath && item.sha256 === sha256);
+
+    if (record === undefined)
     {
         return null;
     }
 
-    for (const item of media)
-    {
-        if (typeof item !== "object" || item === null || Array.isArray(item) || !("path" in item) || !("sha256" in item) || item.path !== projectPath || item.sha256 !== sha256)
-        {
-            continue;
-        }
-
-        const fields = Object.fromEntries(Object.entries(item).filter(([key]) => PROVENANCE_KEYS.includes(key)));
-
-        try
-        {
-            return ParseProvenance(fields, `recorded provenance of ${projectPath}`);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    return null;
+    return { subject: record.subject, source: record.source, capturedAt: record.capturedAt, identity: record.identity, identityReason: record.identityReason, method: record.method, evidence: record.evidence };
 }
