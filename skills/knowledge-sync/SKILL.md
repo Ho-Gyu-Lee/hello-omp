@@ -11,7 +11,7 @@ description: hello-omp 설정 레포의 원격 변경(공유 지식·OMP 설정�
 
 - **레포 `R`:** 전역 지침의 OKF 관리 소스 절대경로(`…/okf`)의 상위 디렉터리입니다. 사용자가 다른 클론 경로를 지정하면 그 경로를 씁니다. `git -C R rev-parse --show-toplevel`이 `R`과 같은 경로를 가리키지 않으면 중단합니다.
 - **설정 폴더 `C`:** `omp config path`의 출력입니다. 로컬 지식은 `C/okf/learned/`에 있고 레포 밖입니다. 이 스킬은 로컬 지식을 읽고 백업하고 검증만 하며 수정하지 않습니다.
-- **작업 디렉터리 `W`:** `R/.omp-artifacts/knowledge-sync-<UTC yyyymmddTHHMMSSZ>-<4자리 hex>/`입니다. 백업·로그·검증 결과를 모두 여기에 남기고 지우지 않습니다.
+- **작업 디렉터리 `W`:** `R/.omp-artifacts/knowledge-sync-<UTC yyyymmddTHHMMSSZ>-<4자리 hex>/`입니다. 백업·로그·검증 결과를 모두 여기에 남기고 에이전트는 지우지 않습니다. 사용자는 실행이 끝난 뒤 언제 지워도 되며 다음 실행에는 영향이 없습니다. 적용 완료 기록은 `W`가 아니라 설정 폴더의 `C/.knowledge-sync-applied.json`에 남기므로, `W`를 지우면 그 실행의 백업·패치·로그만 없어집니다.
 - **금지:**
   - 원격 반영: `push`·`rebase`·`--force`.
   - 작업 내용 폐기: `reset --hard`·`clean`·`checkout -- .`·`restore .`. 작업 트리를 바꾸지 않는 `restore --staged -- <파일>`은 4단계에서만 허용합니다.
@@ -23,12 +23,7 @@ description: hello-omp 설정 레포의 원격 변경(공유 지식·OMP 설정�
 ## 0. 준비
 
 1. `W`를 만듭니다.
-<!-- target: omp -->
 2. `C/skills/knowledge-sync/scripts/sync-check.ts`를 `W/sync-check.ts`로 복사합니다. 이후 검사는 모두 `bun W/sync-check.ts …`로 실행합니다. setup이 실행 도중 스킬을 새 버전으로 바꿔도 같은 버전으로 전후를 비교하기 위해서입니다.
-<!-- /target -->
-<!-- target: claude, codex -->
-2. `__SKILL_DIR__/scripts/sync-check.ts`를 `W/sync-check.ts`로 복사합니다. 이후 검사는 모두 `bun W/sync-check.ts …`로 실행합니다. setup이 실행 도중 스킬을 새 버전으로 바꿔도 같은 버전으로 전후를 비교하기 위해서입니다. 이 CLI 세션에서는 omp 설정 폴더 `C`와 함께, `bun R/scripts/deploy-cli.ts`가 관리 기록을 남긴 CLI 홈(Claude·Codex 중 등록된 대상)도 적용 대상입니다.
-<!-- /target -->
 
 ## 1. 사전 점검 (아무것도 바꾸지 않음)
 
@@ -40,12 +35,7 @@ description: hello-omp 설정 레포의 원격 변경(공유 지식·OMP 설정�
    - `git -C R stash list`를 `W/stash-list-before.txt`에 남깁니다. 기존 stash가 있으면 내용만 `git -C R stash show --include-untracked -p '<ref>'`로 확인해 보고하고 적용·삭제하지 않습니다. 공개 반영분이 들어 있으면 이 실행을 마친 뒤 사용자가 확인하면 별도로 처리합니다.
 5. `git -C R fetch --prune`.
 6. `git -C R log --oneline HEAD..U`가 비어 있으면 받을 변경이 없습니다. 이때는 적용이 끝난 상태인지 확인합니다.
-<!-- target: omp -->
-   - `bun W/sync-check.ts is-applied R C`가 성공하면 같은 HEAD를 같은 설정 폴더 `C`에 적용한 기록이 있는 것입니다. "받을 변경 없음, 적용 완료"를 보고하고 끝냅니다. 한 clone을 여러 OMP 프로필(설정 폴더)에 적용할 수 있으므로 HEAD만 같고 설정 폴더가 다른 기록은 인정하지 않습니다.
-<!-- /target -->
-<!-- target: claude, codex -->
-   - `bun W/sync-check.ts is-applied R C`와 `bun R/scripts/deploy-cli.ts --status --expect-head <git -C R rev-parse HEAD의 값>`이 모두 성공하면 같은 HEAD를 같은 설정 폴더 `C`와 등록된 모든 CLI 홈에 적용한 기록이 있는 것입니다. "받을 변경 없음, 적용 완료"를 보고하고 끝냅니다. 한 clone을 여러 OMP 프로필(설정 폴더)에 적용할 수 있으므로 HEAD만 같고 설정 폴더가 다른 기록은 인정하지 않습니다.
-<!-- /target -->
+   - `bun W/sync-check.ts is-applied R C`가 성공하면 같은 HEAD를 같은 설정 폴더 `C`에 적용한 기록(`C/.knowledge-sync-applied.json`)이 있는 것입니다. "받을 변경 없음, 적용 완료"를 보고하고 끝냅니다. 기록은 설정 폴더마다 따로 두고 그 폴더의 실제 경로도 담으므로, 한 clone을 여러 OMP 프로필(설정 폴더)에 적용해도 다른 설정 폴더의 적용을 이 폴더의 적용으로 인정하지 않습니다.
    - 실패하면 이전 실행의 setup이 실패했거나, 직접 pull한 뒤 setup을 실행하지 않았거나, 이 설정 폴더에 이 스킬을 처음 쓰는 경우입니다. 이 단계의 항목 7·8은 건너뛰고 항목 9·10을 수행한 뒤, 2–5단계 없이 6단계(적용)와 7단계(검증)로 갑니다.
 7. 받을 변경과 로컬 상태를 기록합니다.
    - 받을 변경 `git -C R diff --name-status HEAD...U`를 `W/incoming.txt`에, 아직 push하지 않은 로컬 커밋 `git -C R log --oneline U..HEAD`를 `W/unpushed.txt`에 남깁니다.
@@ -149,23 +139,15 @@ description: hello-omp 설정 레포의 원격 변경(공유 지식·OMP 설정�
 
 병합(fast-forward 포함)이 성공했거나, 1단계 항목 6에서 적용이 끝나지 않은 상태를 확인했을 때만 실행합니다. setup은 OKF만이 아니라 OMP 설정과 배포물 전체를 적용합니다.
 
-<!-- target: omp -->
 - **실행:**
   - macOS/Linux: `R`에서 `sh setup.sh`.
   - Windows: PowerShell에서 `& 'R\setup.ps1'`. 실행 정책이 막으면 `powershell -NoProfile -ExecutionPolicy RemoteSigned -File 'R\setup.ps1'`로 실행합니다. 이 실행 정책은 그 프로세스에만 적용됩니다.
 - **출력:** `W/setup.log`에 남기고, 멈춘 setup 단계(`[n/8]`)를 확인합니다.
-<!-- /target -->
-<!-- target: claude, codex -->
-- **실행:** CLI 홈까지 갱신하도록 CLI 선택을 붙입니다.
-  - macOS/Linux: `R`에서 `sh setup.sh --cli`.
-  - Windows: PowerShell에서 `& 'R\setup.ps1' -Cli`. 실행 정책이 막으면 `powershell -NoProfile -ExecutionPolicy RemoteSigned -File 'R\setup.ps1' -Cli`로 실행합니다. 이 실행 정책은 그 프로세스에만 적용됩니다.
-- **출력:** `W/setup.log`에 남기고, 멈춘 setup 단계(`[n/8]` 또는 `[CLI]`)를 확인합니다.
-<!-- /target -->
 - **사전 점검 뒤 단계에서 멈춘 경우:** setup은 트랜잭션이 아니므로 그 전 단계는 이미 적용된 상태입니다. 예를 들어 `[1/8]`에서 `Invalid value`로 멈추면 그 앞의 설정 키는 이미 바뀌었습니다. 오류 줄을 그대로 보고하고, 병합 커밋과 복원된 작업은 그대로 둡니다.
   - 원격의 잘못된 값이 원인이면 원격에서 고친 뒤 다시 받도록 안내합니다. 로컬에서 값을 임의로 고치지 않습니다.
   - 로컬 원인(복원한 미커밋 concept의 유효성 오류, Windows 파일 잠금 등)이면 원인을 고친 뒤 같은 실행에서 setup을 새 로그(`W/setup-2.log` 등)로 다시 실행하고 7단계로 갑니다.
-  - setup이 끝나지 않아도 7단계의 `verify`는 실행해 로컬 지식을 확인합니다. 적용을 마치지 못하면 완료 기록(`W/applied.json`)을 남기지 않으므로, 다음 실행이 1단계 항목 6에서 setup을 다시 수행합니다.
-- **사전 점검에서 멈춘 경우:** setup의 사전 점검(`omp`·`bun` 확인, `title.generator` 지원 확인, 설정 폴더와 레포 루트 비교, `deploy-skills --check`, `deploy-okf --check`)에서 멈췄으면 설정과 배포물은 바뀌지 않았습니다(설정 폴더가 없었다면 폴더만 만들어졌을 수 있습니다). `deploy-okf --check`가 멈춘 원인은 다음 넷 중 하나이며 메시지를 따르되, 어느 쪽을 남길지는 사용자에게 묻습니다.
+  - setup이 끝나지 않아도 7단계의 `verify`는 실행해 로컬 지식을 확인합니다. 적용을 마치지 못하면 완료 기록(`C/.knowledge-sync-applied.json`)을 갱신하지 않으므로, 다음 실행이 1단계 항목 6에서 setup을 다시 수행합니다.
+- **사전 점검에서 멈춘 경우:** setup의 사전 점검(`omp`·`bun` 확인, `task.perCallModel` 지원 확인(OMP 18.14.2 이상), 설정 폴더와 레포 루트 비교, `deploy-skills --check`, `deploy-okf --check`)에서 멈췄으면 설정과 배포물은 바뀌지 않았습니다(설정 폴더가 없었다면 폴더만 만들어졌을 수 있습니다). `deploy-okf --check`가 멈춘 원인은 다음 넷 중 하나이며 메시지를 따르되, 어느 쪽을 남길지는 사용자에게 묻습니다.
   - 로컬 지식 이전 충돌: 레포 사본과 설정 폴더 사본이 다른 경우입니다.
   - 로컬 지식 유효성 오류.
   - 이전 setup이 지운 흔적: 이 경우 메시지의 `--restore`를 제안합니다.
@@ -176,9 +158,6 @@ description: hello-omp 설정 레포의 원격 변경(공유 지식·OMP 설정�
   - `[3/8]`: 공개 OKF(로컬 `learned/` 보존).
   - `[4/8]`–`[7/8]`: 확장·에이전트·명령·스킬.
   - `[8/8]`: 원격에서 지운 관리 항목 정리와 설정값 검증. 지운 설정 키는 현재 값이 setup이 적용한 값 그대로일 때만 `omp config reset`으로 되돌리고, 지운 파일·스킬은 `C/.managed-retired-<stamp>/`로 이동합니다. 로컬에서 바꾼 설정값과 고친 사본은 그대로 두고 경고합니다.
-<!-- target: claude, codex -->
-  - `[CLI]`: `deploy-cli.ts --target recorded`로 등록된 CLI 홈(Claude·Codex)의 지침·스킬·에이전트·hook·설정을 갱신합니다. 사용자가 고친 배포 파일은 덮지 않고 충돌로 보고하며, 가드 판정 시험이나 신뢰 등록이 실패하면 종료 코드 1로 멈춥니다. 멈추면 출력을 그대로 보고하고 우회하지 않습니다.
-<!-- /target -->
 
 ## 7. 검증
 
@@ -192,12 +171,7 @@ description: hello-omp 설정 레포의 원격 변경(공유 지식·OMP 설정�
 4. 레포 상태를 확인합니다.
    - `git -C R status`와 `git -C R log --oneline -3`.
    - `git -C R stash list`가 `W/stash-list-before.txt`와 같은지 확인합니다. 차이는 남겨 둔 이 실행의 stash 하나뿐이어야 합니다.
-<!-- target: omp -->
-5. setup 출력에 `[8/8]`의 `settings verified:` 줄이 있고(setup이 끝까지 실행됨) 이 단계 항목 1의 `verify`에 `missing`·`changed`가 없으면 `bun W/sync-check.ts mark-applied R C W`로 현재 HEAD와 설정 폴더 `C`의 실제 경로를 `W/applied.json`에 남깁니다. `[8/8]`의 경고는 보고하되 이 기록을 막지 않습니다. 다음 실행은 이 기록으로 같은 설정 폴더에 적용이 끝났는지 판단합니다.
-<!-- /target -->
-<!-- target: claude, codex -->
-5. setup 출력에 `[8/8]`의 `settings verified:` 줄이 있고(setup이 끝까지 실행됨) 이 단계 항목 1의 `verify`에 `missing`·`changed`가 없으면 `bun W/sync-check.ts mark-applied R C W`로 현재 HEAD와 설정 폴더 `C`의 실제 경로를 `W/applied.json`에 남깁니다. `[8/8]`의 경고는 보고하되 이 기록을 막지 않습니다. CLI 홈의 적용 기록은 배포기가 홈마다 남기며, `bun R/scripts/deploy-cli.ts --status --expect-head <현재 HEAD>`가 성공해야 CLI까지 적용이 끝난 것입니다. 실패하면 출력의 홈과 상태를 보고합니다.
-<!-- /target -->
+5. setup 출력에 `[8/8]`의 `settings verified:` 줄이 있고(setup이 끝까지 실행됨) 이 단계 항목 1의 `verify`에 `missing`·`changed`가 없으면 `bun W/sync-check.ts mark-applied R C W`로 현재 HEAD, 설정 폴더 `C`의 실제 경로, 기록 시각, `W`의 이름을 `C/.knowledge-sync-applied.json`에 원자적으로 씁니다(이전 기록을 대체합니다). `[8/8]`의 경고는 보고하되 이 기록을 막지 않습니다. 다음 실행은 이 기록으로 같은 설정 폴더에 적용이 끝났는지 판단합니다. setup은 이 파일을 지우거나 고치지 않으며, `W`를 지워도 기록은 남습니다.
 
 ## 8. 보고
 
@@ -209,10 +183,5 @@ description: hello-omp 설정 레포의 원격 변경(공유 지식·OMP 설정�
 - **미커밋 작업:** 복원 결과와 stash를 남겼는지 적습니다.
 - **로컬 지식:** 검증 결과(파일 수, 이상 유무)와 백업 위치 `W/learned-backup/`를 적습니다.
 - **설정과 배포:** 바뀐 설정 키, 정리(retire)된 항목, setup 경고를 적습니다.
-<!-- target: omp -->
 - **적용 시점:** `rules/`·`ttsr/`·`okf/`·`agents/`·`skills/`·`commands/`·`extensions/`가 바뀌었으면 새 OMP 세션부터 적용된다고 알립니다. 이미 열려 있는 세션은 이전 지침을 계속 씁니다.
-<!-- /target -->
-<!-- target: claude, codex -->
-- **적용 시점:** `rules/`·`okf/`·`agents/`·`skills/`·`commands/`·`hooks/`·`config/cli.json`이 바뀌었으면 새 CLI 세션(T3 새 스레드)부터 적용된다고 알립니다. 이미 열려 있는 세션은 이전 지침을 계속 씁니다.
-<!-- /target -->
 - **증거 위치:** 작업 디렉터리 `W`를 적습니다.

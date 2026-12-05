@@ -1,5 +1,4 @@
 #requires -version 5
-param([switch]$cli)
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandArgumentPassing = 'Legacy'
@@ -9,20 +8,12 @@ $REPO_ROOT_REFUSAL = "refusing to use setup repo root as omp config dir; set PI_
 $TOP_LEVEL_RULES = @('WATCHDOG.md', 'PERSONALITY.md', 'TITLE_SYSTEM.md')
 $RETIRED_BUNDLED_AGENTS = @('reviewer.md', 'plan.md')
 
-function Copy-OmpRendered([string]$source, [string]$destination, [switch]$okfPaths)
+function Copy-WithOkfPaths([string]$source, [string]$destination)
 {
-    if ($okfPaths)
-    {
-        & bun $sRenderTarget omp $source $destination --okf-dir $sOkfAbs --okf-source-dir $sOkfSourceAbs
-    }
-    else
-    {
-        & bun $sRenderTarget omp $source $destination
-    }
-
+    & bun $sFillOkfPaths $source $destination --okf-dir $sOkfAbs --okf-source-dir $sOkfSourceAbs
     if ($LASTEXITCODE -ne 0)
     {
-        Write-Error "rendering $source failed"
+        Write-Error "filling OKF paths in $source failed"
         exit $LASTEXITCODE
     }
 }
@@ -119,16 +110,7 @@ if ($LASTEXITCODE -ne 0)
 
 $sOkfAbs = (Join-Path $configDir 'okf') -replace '\\', '/'
 $sOkfSourceAbs = (Join-Path $scriptDir 'okf') -replace '\\', '/'
-$sRenderTarget = Join-Path $scriptDir 'scripts\render-target.ts'
-if ($cli)
-{
-    & bun (Join-Path $scriptDir 'scripts\deploy-cli.ts') --target recorded --check --okf-dir $sOkfAbs
-    if ($LASTEXITCODE -ne 0)
-    {
-        Write-Error "CLI deployment preflight failed (register a target first with: bun scripts/deploy-cli.ts --target claude|codex|all)"
-        exit $LASTEXITCODE
-    }
-}
+$sFillOkfPaths = Join-Path $scriptDir 'scripts\FillOkfPaths.ts'
 
 Write-Host "omp config dir: $configDir"
 
@@ -142,14 +124,14 @@ if ((Test-Path $agentsMd) -and -not (Test-Path "$agentsMd.bak"))
     Copy-Item $agentsMd "$agentsMd.bak" -Force
 }
 
-Copy-OmpRendered (Join-Path $scriptDir 'rules\AGENTS.md') $agentsMd -okfPaths
+Copy-WithOkfPaths (Join-Path $scriptDir 'rules\AGENTS.md') $agentsMd
 $rulesMd = Join-Path $configDir 'RULES.md'
 if ((Test-Path $rulesMd) -and -not (Test-Path "$rulesMd.bak"))
 {
     Copy-Item $rulesMd "$rulesMd.bak" -Force
 }
 
-Copy-OmpRendered (Join-Path $scriptDir 'rules\RULES.md') $rulesMd -okfPaths
+Copy-WithOkfPaths (Join-Path $scriptDir 'rules\RULES.md') $rulesMd
 foreach ($topRule in $TOP_LEVEL_RULES)
 {
     $topRuleDst = Join-Path $configDir $topRule
@@ -158,7 +140,7 @@ foreach ($topRule in $TOP_LEVEL_RULES)
         Copy-Item $topRuleDst "$topRuleDst.bak" -Force
     }
 
-    Copy-OmpRendered (Join-Path $scriptDir "rules\$topRule") $topRuleDst
+    Copy-Item -LiteralPath (Join-Path $scriptDir "rules\$topRule") -Destination $topRuleDst -Force
 }
 
 if ($env:PI_CODING_AGENT_DIR)
@@ -248,7 +230,7 @@ if ($srcAgents.Count -gt 0)
     New-Item -ItemType Directory -Force $agentsDst | Out-Null
     foreach ($agent in $srcAgents)
     {
-        Copy-OmpRendered $agent.FullName (Join-Path $agentsDst $agent.Name) -okfPaths
+        Copy-WithOkfPaths $agent.FullName (Join-Path $agentsDst $agent.Name)
     }
 
     Write-Host "  deployed $($srcAgents.Count) agent file(s)"
@@ -272,7 +254,7 @@ if ($srcCommands.Count -gt 0)
     New-Item -ItemType Directory -Force $commandsDst | Out-Null
     foreach ($command in $srcCommands)
     {
-        Copy-OmpRendered $command.FullName (Join-Path $commandsDst $command.Name)
+        Copy-Item -LiteralPath $command.FullName -Destination (Join-Path $commandsDst $command.Name) -Force
     }
 
     Write-Host "  deployed $($srcCommands.Count) command(s)"
@@ -296,17 +278,6 @@ if ($LASTEXITCODE -ne 0)
 {
     Write-Error "managed item sync failed"
     exit $LASTEXITCODE
-}
-
-if ($cli)
-{
-    Write-Host "[CLI] deploying registered Claude Code / Codex homes..."
-    & bun (Join-Path $scriptDir 'scripts\deploy-cli.ts') --target recorded --okf-dir $sOkfAbs
-    if ($LASTEXITCODE -ne 0)
-    {
-        Write-Error "CLI deployment failed"
-        exit $LASTEXITCODE
-    }
 }
 
 Write-Host ""

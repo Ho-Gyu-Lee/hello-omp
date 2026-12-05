@@ -1,23 +1,15 @@
 import { constants } from "node:fs";
-import { copyFile, lstat, mkdir, readdir, realpath } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-
-// Shell-neutral helpers for the knowledge-sync skill. Each subcommand prints a summary and exits non-zero when it finds a problem.
-//   snapshot <configdir> <repo> <workdir>      hash and copy local knowledge (<configdir>/okf/learned and legacy <repo>/okf/learned)
-//   verify <workdir> [--restore-missing]        compare local knowledge with the snapshot; restore only missing files, never overwrite
-//   save-worktree <repo> <workdir>              write staged and unstaged binary diffs and copies of untracked files before stashing
-//   incoming-collisions <repo> <upstream>       list paths the upstream adds that already exist locally untracked (ignored or not)
-//   links <okfdir>                              check bundle-root links (/path.md#anchor) in every Markdown file
-//   config-diff <before.json> <after.json>      list settings whose value changed between two `omp config list --json` outputs
-//   mark-applied <repo> <configdir> <workdir>   record that the current HEAD was applied to this config folder (<workdir>/applied.json)
-//   is-applied <repo> <configdir>               exit 0 only if a knowledge-sync run applied the current HEAD to this same config folder
+import { copyFile, lstat, mkdir, readdir, realpath, rename, unlink } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 
 const OS_METADATA_PATTERN = /^(?:\.DS_Store|desktop\.ini|Thumbs\.db|\._.*)$/i;
 const FORMAT_VERSION = 1;
 const SNAPSHOT_NAME = "learned-snapshot.json";
-const APPLIED_NAME = "applied.json";
+const APPLIED_RECORD_NAME = ".knowledge-sync-applied.json";
 
 type Snapshot = { version: number; configDir: string; repoRoot: string; config: Record<string, string>; repo: Record<string, string> };
+
+type AppliedRecord = { version: number; head: string; configDir: string; appliedAt: string; workDirectory: string };
 
 async function GetEntry(path: string)
 {
@@ -41,7 +33,6 @@ async function HashFile(path: string): Promise<string>
     return new Bun.CryptoHasher("sha256").update(await Bun.file(path).arrayBuffer()).digest("hex");
 }
 
-// Regular files below root keyed by "/"-separated relative path. The root index.md of a learned/ directory is managed by setup and skipped.
 async function ListFiles(root: string, skipRootIndex: boolean): Promise<Map<string, string>>
 {
     const files = new Map<string, string>();
@@ -136,7 +127,6 @@ async function VerifySnapshot(workDir: string, restoreMissing: boolean): Promise
     let intact = 0;
     let restored = 0;
 
-    // A legacy file counts as intact if it is unchanged in the repository or present unchanged in the config folder after migration.
     const checks = [
         ...Object.entries(snapshot.config).map(([rel, hash]) => ({ side: "config", rel, hash, candidates: [join(configLearned, ...rel.split("/"))] })),
         ...Object.entries(snapshot.repo).map(([rel, hash]) => ({ side: "repo", rel, hash, candidates: [join(repoLearned, ...rel.split("/")), join(configLearned, ...rel.split("/"))] })),
@@ -170,7 +160,6 @@ async function VerifySnapshot(workDir: string, restoreMissing: boolean): Promise
             continue;
         }
 
-        // Missing everywhere. Local knowledge now lives in the config folder, so a restore always targets it.
         const target = join(configLearned, ...rel.split("/"));
 
         if (!restoreMissing)
@@ -202,7 +191,6 @@ async function VerifySnapshot(workDir: string, restoreMissing: boolean): Promise
 
 async function SaveWorktree(repoRoot: string, workDir: string): Promise<void>
 {
-    // Plain patches regardless of user diff settings (external diff, textconv, forced colour, custom prefixes), so `git apply` can use them.
     const diffArgs = ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/"];
     await mkdir(workDir, { recursive: true });
     await Bun.write(join(workDir, "worktree.patch"), RunGit(repoRoot, [...diffArgs, "HEAD"]));
@@ -234,8 +222,6 @@ async function SaveWorktree(repoRoot: string, workDir: string): Promise<void>
     }
 }
 
-// `git merge --no-overwrite-ignore` guards only fast-forwards; a true merge overwrites ignored files silently.
-// So before merging, report every path the upstream adds that HEAD does not track but that exists locally, as a file or as a non-directory parent.
 async function FindIncomingCollisions(repoRoot: string, upstream: string): Promise<boolean>
 {
     const added = RunGit(repoRoot, ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", `HEAD...${upstream}`]).toString().split("\0").filter(path => path !== "");
@@ -260,7 +246,6 @@ async function FindIncomingCollisions(repoRoot: string, upstream: string): Promi
                 break;
             }
 
-            // A tracked file the upstream turns into a directory: git replaces it or reports a conflict, it never overwrites it silently.
             if (index < parts.length && !entry.isDirectory() && tracked.has(parts.slice(0, index).join("/").normalize("NFC").toLowerCase()))
             {
                 break;
@@ -283,7 +268,6 @@ async function FindIncomingCollisions(repoRoot: string, upstream: string): Promi
     return collisions.length === 0;
 }
 
-// GitHub-style heading slug: lower case, keep letters, digits, spaces, "_" and "-", then spaces become "-".
 function ToSlug(heading: string): string
 {
     return heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
@@ -308,7 +292,6 @@ async function CheckLinks(okfDir: string): Promise<boolean>
 
     for (const [rel, body] of bodies)
     {
-        // Inline code spans hold literal examples such as `[title](/path.md)`, not links.
         const prose = body.replace(/(`+).*?\1/g, "");
 
         for (const [, target] of prose.matchAll(/\]\((\/[^)\s]*)\)/g))
@@ -354,50 +337,63 @@ async function DiffConfig(beforePath: string, afterPath: string): Promise<void>
     console.log(`config-diff: ${changed} setting(s) changed`);
 }
 
-// One clone can be applied to several OMP profiles (config folders), so a completion record counts only for the same HEAD and the same real config path.
+function ReadHead(repoRoot: string): string
+{
+    return RunGit(repoRoot, ["rev-parse", "HEAD"]).toString().trim();
+}
+
 async function MarkApplied(repoRoot: string, configDir: string, workDir: string): Promise<void>
 {
-    const record = { version: FORMAT_VERSION, head: RunGit(repoRoot, ["rev-parse", "HEAD"]).toString().trim(), configDir: await realpath(resolve(configDir)) };
-    await Bun.write(join(workDir, APPLIED_NAME), `${JSON.stringify(record, null, 2)}\n`);
-    console.log(`applied: ${record.head} -> ${record.configDir}`);
+    const realConfigDir = await realpath(resolve(configDir));
+    const record: AppliedRecord = { version: FORMAT_VERSION, head: ReadHead(repoRoot), configDir: realConfigDir, appliedAt: new Date().toISOString(), workDirectory: basename(resolve(workDir)) };
+    const path = join(realConfigDir, APPLIED_RECORD_NAME);
+    const temporary = `${path}.${process.pid}.tmp`;
+    await Bun.write(temporary, `${JSON.stringify(record, null, 2)}\n`);
+
+    try
+    {
+        await rename(temporary, path);
+    }
+    catch (error)
+    {
+        await unlink(temporary);
+        throw error;
+    }
+
+    console.log(`applied: ${record.head} -> ${record.configDir} (${path})`);
+}
+
+async function ReadAppliedRecord(path: string): Promise<Partial<AppliedRecord> | null>
+{
+    if (!(await GetEntry(path))?.isFile())
+    {
+        return null;
+    }
+
+    try
+    {
+        return JSON.parse(await Bun.file(path).text()) as Partial<AppliedRecord> | null;
+    }
+    catch
+    {
+        return null;
+    }
 }
 
 async function IsApplied(repoRoot: string, configDir: string): Promise<boolean>
 {
-    const head = RunGit(repoRoot, ["rev-parse", "HEAD"]).toString().trim();
+    const head = ReadHead(repoRoot);
     const realConfigDir = await realpath(resolve(configDir));
-    const artifacts = join(repoRoot, ".omp-artifacts");
-    const runs = (await GetEntry(artifacts))?.isDirectory() ? (await readdir(artifacts)).filter(name => name.startsWith("knowledge-sync-")).sort() : [];
+    const path = join(realConfigDir, APPLIED_RECORD_NAME);
+    const record = await ReadAppliedRecord(path);
 
-    for (const run of runs)
+    if (record?.head === head && record.configDir === realConfigDir)
     {
-        const path = join(artifacts, run, APPLIED_NAME);
-
-        if (!(await GetEntry(path))?.isFile())
-        {
-            continue;
-        }
-
-        let record: { head?: unknown; configDir?: unknown };
-
-        try
-        {
-            record = JSON.parse(await Bun.file(path).text());
-        }
-        catch
-        {
-            // An unreadable record never counts as applied, so setup simply runs again.
-            continue;
-        }
-
-        if (record.head === head && record.configDir === realConfigDir)
-        {
-            console.log(`applied: ${head} -> ${realConfigDir} (${path})`);
-            return true;
-        }
+        console.log(`applied: ${head} -> ${realConfigDir} (${path}, ${record.appliedAt})`);
+        return true;
     }
 
-    console.log(`not applied: no knowledge-sync record of ${head} for ${realConfigDir}`);
+    console.log(`not applied: ${path} has no record of ${head} for ${realConfigDir}`);
     return false;
 }
 

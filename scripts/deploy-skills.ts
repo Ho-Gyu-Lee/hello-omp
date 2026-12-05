@@ -1,15 +1,11 @@
 import { cp, lstat, mkdir, mkdtemp, readdir, realpath, rename, rmdir } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AssertDirectoryOrMissing, AssertNoOverlap, GetEntry, OS_METADATA_PATTERN, ResolveExisting } from "./lib/managed";
-import { RenderTarget } from "./lib/render";
+import { AssertDirectoryOrMissing, AssertNoOverlap, GetEntry, HashFile, OS_METADATA_PATTERN, ResolveExisting } from "./lib/managed";
 
-type SkillTree = { listing: string; rendered: Map<string, Uint8Array> };
-
-async function ReadTree(root: string, source: boolean): Promise<SkillTree>
+async function ReadTree(root: string, source: boolean): Promise<string>
 {
     const entries: [string, string, string][] = [];
-    const rendered = new Map<string, Uint8Array>();
 
     async function Visit(directory: string): Promise<void>
     {
@@ -31,21 +27,7 @@ async function ReadTree(root: string, source: boolean): Promise<SkillTree>
             }
             else if (entry.isFile())
             {
-                let content = await Bun.file(path).bytes();
-
-                if (source && name.endsWith(".md"))
-                {
-                    const output = Buffer.from(RenderTarget(new TextDecoder().decode(content), "omp", {}, path));
-
-                    if (!output.equals(content))
-                    {
-                        rendered.set(key, output);
-                        content = output;
-                    }
-                }
-
-                const hash = new Bun.CryptoHasher("sha256").update(content).digest("hex");
-                entries.push([key, "file", hash]);
+                entries.push([key, "file", await HashFile(path)]);
             }
             else
             {
@@ -60,7 +42,7 @@ async function ReadTree(root: string, source: boolean): Promise<SkillTree>
     }
 
     await Visit(root);
-    return { listing: JSON.stringify(entries), rendered };
+    return JSON.stringify(entries);
 }
 
 const checkOnly = process.argv[2] === "--check";
@@ -113,7 +95,7 @@ try
 
         const sourceTree = await ReadTree(source, true);
 
-        if (destinationEntry && sourceTree.listing === (await ReadTree(destination, false)).listing)
+        if (destinationEntry && sourceTree === await ReadTree(destination, false))
         {
             console.log(`  unchanged skill: ${name}`);
             continue;
@@ -126,11 +108,6 @@ try
         try
         {
             await cp(source, staged, { recursive: true, force: false, errorOnExist: true, filter: path => !OS_METADATA_PATTERN.test(basename(path)) });
-
-            for (const [key, content] of sourceTree.rendered)
-            {
-                await Bun.write(join(staged, key), content);
-            }
 
             if (destinationEntry)
             {

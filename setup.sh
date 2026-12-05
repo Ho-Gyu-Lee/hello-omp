@@ -17,9 +17,9 @@ NormalizePathForCompare()
     printf '%s' "$normalized"
 }
 
-RenderOmp()
+CopyWithOkfPaths()
 {
-    bun "${sScriptDir}/scripts/render-target.ts" omp "$@"
+    bun "${sScriptDir}/scripts/FillOkfPaths.ts" "$1" "$2" --okf-dir "${okfAbs}" --okf-source-dir "${okfSourceAbs}"
 }
 
 ApplySettingsFile()
@@ -39,20 +39,6 @@ ApplySettingsFile()
         echo "  set ${key}"
     done < "${settingsFile}"
 }
-
-cli=0
-for argument in "$@"
-do
-    case "$argument" in
-        --cli)
-            cli=1
-            ;;
-        *)
-            echo "ERROR: unknown argument: $argument (supported: --cli)" >&2
-            exit 2
-            ;;
-    esac
-done
 
 sScriptDir="$(cd "$(dirname "$0")" && pwd)"
 scriptDirCmp=$(NormalizePathForCompare "${sScriptDir}")
@@ -103,14 +89,6 @@ bun "${sScriptDir}/scripts/deploy-skills.ts" --check "${configDir}"
 bun "${sScriptDir}/scripts/deploy-okf.ts" --check "${configDir}"
 okfAbs=$(printf '%s' "${configDir}/okf" | sed 's|\\|/|g')
 okfSourceAbs=$(printf '%s' "${sScriptDir}/okf" | sed 's|\\|/|g')
-if [ "$cli" -eq 1 ]
-then
-    if ! bun "${sScriptDir}/scripts/deploy-cli.ts" --target recorded --check --okf-dir "${okfAbs}"
-    then
-        echo "ERROR: CLI deployment preflight failed (register a target first with: bun scripts/deploy-cli.ts --target claude|codex|all)" >&2
-        exit 1
-    fi
-fi
 
 echo "omp config dir: ${configDir}"
 
@@ -123,13 +101,13 @@ then
     cp "${configDir}/AGENTS.md" "${configDir}/AGENTS.md.bak"
 fi
 
-RenderOmp "${sScriptDir}/rules/AGENTS.md" "${configDir}/AGENTS.md" --okf-dir "${okfAbs}" --okf-source-dir "${okfSourceAbs}"
+CopyWithOkfPaths "${sScriptDir}/rules/AGENTS.md" "${configDir}/AGENTS.md"
 if [ -f "${configDir}/RULES.md" ] && [ ! -f "${configDir}/RULES.md.bak" ]
 then
     cp "${configDir}/RULES.md" "${configDir}/RULES.md.bak"
 fi
 
-RenderOmp "${sScriptDir}/rules/RULES.md" "${configDir}/RULES.md" --okf-dir "${okfAbs}" --okf-source-dir "${okfSourceAbs}"
+CopyWithOkfPaths "${sScriptDir}/rules/RULES.md" "${configDir}/RULES.md"
 for topRule in WATCHDOG.md PERSONALITY.md TITLE_SYSTEM.md
 do
     if [ -f "${configDir}/${topRule}" ] && [ ! -f "${configDir}/${topRule}.bak" ]
@@ -137,7 +115,7 @@ do
         cp "${configDir}/${topRule}" "${configDir}/${topRule}.bak"
     fi
 
-    RenderOmp "${sScriptDir}/rules/${topRule}" "${configDir}/${topRule}"
+    cp "${sScriptDir}/rules/${topRule}" "${configDir}/${topRule}"
 done
 
 if [ -n "${PI_CODING_AGENT_DIR:-}" ]
@@ -215,7 +193,7 @@ then
     count=0
     for agent in "${sScriptDir}/agents/"*.md
     do
-        RenderOmp "$agent" "${configDir}/agents/$(basename "$agent")" --okf-dir "${okfAbs}" --okf-source-dir "${okfSourceAbs}"
+        CopyWithOkfPaths "$agent" "${configDir}/agents/$(basename "$agent")"
         count=$((count + 1))
     done
 
@@ -238,7 +216,7 @@ do
         mkdir -p "${configDir}/commands"
     fi
 
-    RenderOmp "$commandFile" "${configDir}/commands/$(basename "$commandFile")"
+    cp "$commandFile" "${configDir}/commands/$(basename "$commandFile")"
     count=$((count + 1))
 done
 
@@ -254,12 +232,6 @@ bun "${sScriptDir}/scripts/deploy-skills.ts" "${configDir}"
 
 echo "[8/8] retiring removed managed items and verifying settings..."
 bun "${sScriptDir}/scripts/sync-managed.ts" "${configDir}"
-
-if [ "$cli" -eq 1 ]
-then
-    echo "[CLI] deploying registered Claude Code / Codex homes..."
-    bun "${sScriptDir}/scripts/deploy-cli.ts" --target recorded --okf-dir "${okfAbs}"
-fi
 
 echo ""
 echo "done. verifying modelRoles:"

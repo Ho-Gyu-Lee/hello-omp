@@ -13,7 +13,7 @@ export function Collapse(text: string): string
     return text.replace(/\s+/g, " ").trim();
 }
 
-export function ToRuleName(conceptRel: string): string
+function ToRuleName(conceptRel: string): string
 {
     const slug = conceptRel.slice(0, -".md".length).normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
     return `${RULE_PREFIX}${slug}`;

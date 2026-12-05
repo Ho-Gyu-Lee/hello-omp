@@ -24,7 +24,7 @@ export async function GetEntry(path: string)
     }
 }
 
-export function IsWithin(path: string, root: string): boolean
+function IsWithin(path: string, root: string): boolean
 {
     const child = relative(root, path);
     return child === "" || (child !== ".." && !child.startsWith(`..${sep}`) && !isAbsolute(child));

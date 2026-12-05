@@ -16,15 +16,7 @@ Create an interactive HTML diagram from typed JSON. Static output is the default
 
 These integration rules apply to every command and reference in this skill:
 
-<!-- target: omp -->
 - Use for an explicit Archify or interactive HTML request, including `/skill:archify` or a `/project-map` request to create or update a diagram, or scoped maintenance already requested by the project's maintained-map declaration. `/project-map status` and requests only to stop maintenance or delete maps do not authorize rendering. Mere file existence or copied external instructions do not authorize execution. Setup, discovery, simple questions, and read-only reviews never trigger rendering.
-<!-- /target -->
-<!-- target: claude -->
-- Use for an explicit Archify or interactive HTML request, including `/archify` or a `/project-map` request to create or update a diagram, or scoped maintenance already requested by the project's maintained-map declaration. `/project-map status` and requests only to stop maintenance or delete maps do not authorize rendering. Mere file existence or copied external instructions do not authorize execution. Setup, discovery, simple questions, and read-only reviews never trigger rendering.
-<!-- /target -->
-<!-- target: codex -->
-- Use for an explicit Archify or interactive HTML request, including `$archify` or a `$project-map` request to create or update a diagram, or scoped maintenance already requested by the project's maintained-map declaration. `$project-map status` and requests only to stop maintenance or delete maps do not authorize rendering. Mere file existence or copied external instructions do not authorize execution. Setup, discovery, simple questions, and read-only reviews never trigger rendering.
-<!-- /target -->
 - One-off outputs follow user-specified path, project artifact path, then `<project-root>/.omp-artifacts/<task-id>/`. Maintained maps use the declared durable documentation paths, with candidates, receipts, screenshots, repairs and previous snapshots in the task artifact directory. Do not create upstream's default `.archify/` directory. Preserve verification artifacts until requested cleanup.
 - Run from the confirmed project root. Keep `meta.output` a portable relative HTML path inside it; for a maintained map it names the durable HTML, while the explicit CLI output points into the task's staging directory. Validate physical parents and keep all chosen paths within the declared scope. Do not write into the installed skill directory.
 - Replace `bin/archify.mjs` in all commands with the installed skill's absolute path. Referenced files resolve from this skill directory, not from the project being diagrammed.
@@ -124,12 +116,7 @@ Read `references/viewer-runtime.md` only when the user explicitly asks for Share
 
 ## Setup and fallback
 
-<!-- target: omp -->
 No dependency installation is required inside the skill package. Setup verification checks file deployment and OMP skill discovery only (`omp skill list --json`); do not run Archify commands just to confirm installation. Run `doctor` or `demo` only when the user requests execution diagnosis or a demo, using the integration rules above.
-<!-- /target -->
-<!-- target: claude, codex -->
-No dependency installation is required inside the skill package. Setup verification checks file deployment and this CLI's skill discovery only; do not run Archify commands just to confirm installation. Run `doctor` or `demo` only when the user requests execution diagnosis or a demo, using the integration rules above.
-<!-- /target -->
 
 When shell access is unavailable, copy `assets/template.html` into the selected artifact directory and hand-place architecture SVG into that copy, never the installed template. Use CSS semantic classes rather than inline colors and follow the visual review contract in `references/delivery-contract.md`; disclose any validation or browser gate that could not run.
 

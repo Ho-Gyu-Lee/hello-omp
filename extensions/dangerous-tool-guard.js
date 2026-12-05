@@ -113,7 +113,7 @@ function FindDangerousToolCall(event)
     switch (event.toolName)
     {
         case "bash":
-            return InspectBash(String(input.command ?? ""), SHELL_MODE_BASH);
+            return InspectBash(String(input.command ?? ""));
         case "eval":
             return InspectEval(String(input.code ?? ""), String(input.language ?? ""));
         case "debug":
@@ -128,14 +128,14 @@ function FindDangerousToolCall(event)
     }
 }
 
-function InspectBash(command, shellMode)
+function InspectBash(command)
 {
     if (!command.trim())
     {
         return undefined;
     }
 
-    return shellMode === undefined ? InspectShellScriptAnyMode(command) : InspectShellScript(command, shellMode);
+    return InspectShellScript(command, SHELL_MODE_BASH);
 }
 
 function InspectShellScriptAnyMode(script)

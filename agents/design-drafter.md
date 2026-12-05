@@ -19,12 +19,7 @@ model: ["@premium", "openai-codex/gpt-6.2-astra:xhigh", "@plan"]
 
 ## 출력
 
-<!-- target: omp -->
 `skill://goldfish-review/design-doc.md`의 절 이름을 따라 한국어로 씁니다. 해당 없는 절은 "해당 없음"으로 적고, 다음은 빠뜨리지 않습니다.
-<!-- /target -->
-<!-- target: claude, codex -->
-`__CLI_HOME__/skills/goldfish-review/design-doc.md`의 절 이름을 따라 한국어로 씁니다. 해당 없는 절은 "해당 없음"으로 적고, 다음은 빠뜨리지 않습니다.
-<!-- /target -->
 
 1. 검토한 대안: 실제로 가능한 대안마다 맞바꾸는 것과 기각 이유
 2. 추천 설계: 구조, 데이터 소유권(어느 스레드·서비스가 무엇을 쓰는가), 인터페이스·스키마·프로토콜, 실패·재시도·종료 처리

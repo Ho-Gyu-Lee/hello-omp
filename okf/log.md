@@ -5,7 +5,8 @@
 2026-10-18 이전의 상세 이력(학습 항목별 계기·정정 포함)은 `git show f380421:okf/log.md`로 본다.
 
 ## 2026-12-05
-* **신설:** [Claude Code·Codex CLI와 T3 Code의 설정·hook 계약](/tools/cli-agents.md). 하네스를 Claude Code·Codex로 이식하며 실제 실행 경로에서 확인한 버전별 계약(Windows의 PowerShell 셸 도구, hook `ask`의 경로별 결과, Codex hook 신뢰 등록과 `onFailure`, T3 서비스 PATH와 무인 확인 명령)을 두었다.
+* **삭제:** `tools/cli-agents.md`. 사용자 결정으로 Claude Code·Codex CLI·T3 Code를 쓰지 않게 되어, 이 CLI들로 이식할 때만 필요하던 설정·hook 계약을 지웠다. 설정 레포의 이식 코드(CLI 배포기·hook·대상 블록)도 함께 걷어 냈다.
+* **신설:** Claude Code·Codex CLI와 T3 Code의 설정·hook 계약(`tools/cli-agents.md`). 하네스를 Claude Code·Codex로 이식하며 실제 실행 경로에서 확인한 버전별 계약(Windows의 PowerShell 셸 도구, hook `ask`의 경로별 결과, Codex hook 신뢰 등록과 `onFailure`, T3 서비스 PATH와 무인 확인 명령)을 두었다.
 
 ## 2026-12-02
 * **신설:** [운영 점검 창의 준비와 실행](/development/maintenance-window.md). 정해진 점검 창이 준비 부족으로 몇 배 넘친 일에서 직장 고유 요소를 걷어 낸 기준(실측 시간 예산과 꼬리, live 실행 경로의 리허설, 창 전에 끝낼 것, 창 안 실행 방식, 마감 전 준비에서 질문으로 멈추지 않기)과 권한 반영 지연 사실(EKS access entry, Karpenter 검증 캐시)을 두었다. 사용자 방향 요약은 [사용자 개발 방향](/direction.md)의 「작업 방식」에 있다.
