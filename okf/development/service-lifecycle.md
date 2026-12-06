@@ -1,7 +1,7 @@
 ---
 type: Checklist
 title: 서비스 영속성·생존 감시·프로세스와 소유권 수명
-description: 내구 확인·grpc-go 종료 계약, identity 결속 이전, 생존 감시와 장애 반응, pidfd·flock 잠금 파일·컨테이너·Windows 감독의 확인된 함정, 소유권 fencing과 멱등 키 보존 기간의 기준과, 대규모 상태·부하 서비스 운영 설계의 참조 사례(DeepSeek 추론 배포 Q&A)입니다.
+description: 내구 확인·grpc-go와 AWS NLB 드레인의 종료 계약, identity 결속 이전, 생존 감시와 장애 반응, pidfd·flock 잠금 파일·컨테이너·Windows 감독의 확인된 함정, 소유권 fencing과 멱등 키 보존 기간의 기준과, 대규모 상태·부하 서비스 운영 설계의 참조 사례(DeepSeek 추론 배포 Q&A)입니다.
 tags: [development, server, persistence, heartbeat, process, pidfd, container, fencing, lifecycle]
 timestamp: 2026-11-14T00:00:00Z
 ---
@@ -13,6 +13,7 @@ timestamp: 2026-11-14T00:00:00Z
 ## 내구 확인과 종료 계약
 - [ ] 응답·복제 확인·디스크 내구 확인은 다르다. NATS JetStream R3의 PubAck는 과반 복제 뒤에 오지만 fsync는 `sync_interval` 기본 2분 주기라서, 그 창 안에 여러 노드에 OS 장애가 나면 확인된 쓰기도 잃을 수 있다. `sync_interval: always`는 이 창을 닫지만 쓰기 지연·처리량을 대가로 치른다([Surviving node loss](https://docs.nats.io/learn/jetstream/surviving-node-loss), [Replication and R=3](https://docs.nats.io/learn/clustering/replication-and-r3), 확인 2026-10-12).
 - [ ] grpc-go의 `GracefulStop`은 진행 중인 RPC가 모두 끝날 때까지 기다리고 `Serve`는 `Stop`·`GracefulStop` 호출 뒤 종료가 끝날 때까지 반환하지 않는다([v1.84.0 `server.go`](https://github.com/grpc/grpc-go/blob/v1.84.0/server.go), 확인 2026-10-15). 상대가 먼저 닫지 않는 양방향 스트림을 유지하는 서버가 `Serve` 반환 뒤 코드에 구독 해제·리소스 축소 같은 종료 정리를 맡기면 강제 종료 전까지 실행되지 않는다. 종료 소유자 한 곳에서 신규 유입 차단 → 기한 있는 `GracefulStop` → 기한 초과 시 `Stop` → 정리 순서로 진행하고, 주기 작업은 sleep 대신 취소 신호를 함께 기다린다.
+- [ ] AWS NLB 뒤에서 오래 사는 연결을 드레인할 때 대상 그룹의 연결 종료 속성 둘을 따로 본다. 등록 해제의 `deregistration_delay.connection_termination.enabled`와 별개로, 대상이 health check에 실패하면 `target_health_state.unhealthy.connection_termination.enabled`(기본 켜짐)가 기존 연결을 끊는다. 이 속성을 끄면 unhealthy 대상의 기존 연결이 유지되고, 끈 뒤에만 설정할 수 있는 `target_health_state.unhealthy.draining_interval_seconds`가 `unhealthy.draining` 상태로 머무는 기간을 정한다([NLB 대상 그룹 속성](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html), 확인 2026-12-06). 예외로, 활성화된 모든 가용 영역의 대상이 동시에 health check에 실패하거나 대상 그룹이 비면 NLB가 fail open으로 전환해 상태와 무관하게 모든 대상에 트래픽을 보내고, 이때는 unhealthy 대상의 기존 연결에도 TCP RST를 보내지 않는다([NLB 대상 상태 검사](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/target-group-health-checks.html), 확인 2026-12-07). SIGTERM에서 readiness를 내리는 서버는 NLB health check가 같은 경로를 보면 등록 해제가 반영되기 전에 unhealthy가 될 수 있으므로, 다른 대상이 healthy로 남는 순차 교체에서는 기본값으로 드레인 중인 연결이 끊긴다. 모든 대상이 함께 readiness를 내리는 드레인에서는 fail open으로 기존 연결이 남고 새 연결도 계속 들어올 수 있으므로, 연결을 닫는 시점은 health check 상태가 아니라 서버의 종료 절차가 정한다.
 
 ## Identity에 결속된 데이터 이동
 - [ ] 내구 저장소가 콘텐츠 identity(카탈로그·맵 바이트의 digest 등)에 결속돼 있으면 표시 전용 필드·리소스 경로 문자열·재게시·데이터 이동처럼 무관해 보이는 변경도 identity를 바꿔 기존 DB를 열 수 없게 만든다. 변경 전에 식별 입력을 코드로 확인하고, 이전 identity와 일치하는 데이터셋(credential·provision digest 포함)을 복구용으로 보존한다. 데이터 파일은 줄바꿈 변환 없이 바이트 그대로 옮기고 같은 binary로 계산한 identity가 이전 값과 같을 때만 기존 DB를 쓴다. 불일치는 검사 우회·자동 reset으로 감추지 않고 사용자 결정(백업 후 새 DB·명시적 재결속)으로 드러내며, metadata 없는 비어 있지 않은 DB는 fail-closed로 거부한다.
