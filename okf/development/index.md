@@ -20,7 +20,7 @@
 * [렌더링·애니메이션 표현 계약](/development/rendering-animation.md) - 렌더링·애니메이션 결과를 실제 데이터와 최종 표시로 판정하는 원리와 스프라이트 시트·방향 행·루프 이음 기준, sharp GIF·Blender 층 스프라이트 렌더·Unity 에디터 오프라인 렌더·D3D12 장치 제거의 확인된 함정을 다루며, 스프라이트·애니메이션 에셋을 만들거나 표시 결과를 검증할 때 읽습니다.
 * [상태 기계·탐색의 수명과 작업 예산](/development/ai-navigation.md) - 상태 실행 세대, 반복 재계획이 진행을 되감지 않는 조건, 탐색 실패와 불가능성·충돌 요구의 구분, 부분 경로·예산 고갈과 목표 완료의 구분을 다룹니다.
 * [에셋의 AI 사용 권리와 검수·조립 원리](/development/assets-editor.md) - Unity Asset Store 에셋의 AI/ML 사용 제한과 취득 채널별 권리 확인, 구매·생성 에셋 검수·조립·화풍 대조에서 최종 결과와 측정 타당성으로 판단하는 원리를 다룹니다.
-* [AI 에셋 생성의 실패한 생산 경로와 모델 라이선스·로컬 런타임 사실](/development/ai-asset-generation.md) - AI 게임 에셋 생성에서 품질 판정을 통과하지 못한 경로(원인 미확정)와 결과와 무관하게 확인된 사실(GPT Image·VARCO 3D·PixelLab·TRELLIS.2의 조건, 가중치 라이선스, Apple Silicon의 mflux·Ollama, LoRA·VLM 채점)을 다루며 AI 에셋 경로를 제안·계획하기 전에 읽습니다.
+* [AI 에셋 생성의 실패한 생산 경로와 모델 라이선스·로컬 런타임 사실](/development/ai-asset-generation.md) - AI 게임 에셋 생성에서 품질 판정을 통과하지 못한 경로(원인 미확정)와 결과와 무관하게 확인된 사실(GPT Image·VARCO 3D·PixelLab·TRELLIS.2·Direct3D-V3의 조건, 가중치 라이선스, Apple Silicon의 mflux·Ollama, LoRA·VLM 채점)을 다루며 AI 에셋 경로를 제안·계획하기 전에 읽습니다.
 
 ## 플랫폼 배포
 * [Android 라이브러리 의존성과 최종 패키지 검증](/development/android-dependencies.md) - 로컬 AAR이 외부 의존성 메타데이터를 대신하지 않는다는 계약과, 클래스 포함 여부를 최종 APK의 DEX 정의로 확인하는 기준입니다.

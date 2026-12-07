@@ -1,9 +1,9 @@
 ---
 type: Concept
 title: AI 에셋 생성의 실패한 생산 경로와 모델 라이선스·로컬 런타임 사실
-description: AI 게임 에셋 생성에서 품질 판정을 통과하지 못한 경로(원인 미확정)와 결과와 무관하게 확인된 사실(GPT Image·VARCO 3D·PixelLab·TRELLIS.2의 조건, 가중치 라이선스, Apple Silicon의 mflux·Ollama, LoRA·VLM 채점)을 다루며 AI 에셋 경로를 제안·계획하기 전에 읽습니다.
+description: AI 게임 에셋 생성에서 품질 판정을 통과하지 못한 경로(원인 미확정)와 결과와 무관하게 확인된 사실(GPT Image·VARCO 3D·PixelLab·TRELLIS.2·Direct3D-V3의 조건, 가중치 라이선스, Apple Silicon의 mflux·Ollama, LoRA·VLM 채점)을 다루며 AI 에셋 경로를 제안·계획하기 전에 읽습니다.
 tags: [development, assets, ai, image-generation, vlm, license, apple-silicon, mlx, lora, ollama, structured-output, sprite, transparency, varco-3d, pixellab]
-timestamp: 2026-11-16T00:00:00Z
+timestamp: 2026-12-07T00:00:00Z
 ---
 
 # AI 에셋 생성의 실패한 생산 경로와 모델 라이선스·로컬 런타임 사실
@@ -42,6 +42,7 @@ timestamp: 2026-11-16T00:00:00Z
 - [Krea 2](https://huggingface.co/krea/Krea-2-Raw) Community License는 계열사를 합친 회사 전체의 직전 12개월 매출이 100만 달러 미만일 때만 상업 사용을 허용하고(§2.3) 콘텐츠 필터를 요구하며(§4.2) 30일 통지로 해지될 수 있습니다(§9.2, 확인 2026-10-18). 매출 조건은 사용자 회사의 사실이므로 대신 판정하지 않고 확인받습니다.
 - **이미지→3D·3D 텍스처(확인 2026-11-07):**
   - [Pixal3D](https://huggingface.co/TencentARC/Pixal3D)(Tencent ARC)와 TRELLIS.2는 MIT입니다.
+  - [Direct3D-V3](https://github.com/DreamTechAI/Direct3D-V3)(DreamTechAI, 2026-11-19 공개)는 코드·가중치와 거친 메시를 만드는 VecShape가 MIT이고 이미지 인코더는 DINOv3입니다. 그러나 기본 CLI·Gradio 데모는 참조 이미지를 클레이 렌더로 바꾸는 데 연구 라이선스인 Qwen-Image-2.1-Turbo를 받아 쓰므로, 기본 명령의 산출물은 위 원칙대로 출하에서 제외합니다. `--no-enhance`(원본 이미지를 그대로 씀)나 `--coarse-mesh`(VecShape와 Qwen을 모두 건너뜀)로 Qwen을 빼거나, 클레이 렌더를 상업 가능한 경로로 따로 만들어 넣습니다(저장소 README, 확인 2026-12-07).
   - [UltraTex](https://github.com/yiboz2001/UltraTex)는 코드와 LoRA가 MIT지만, 공개된 LoRA는 FLUX.1-dev용과 FLUX.2 klein base 9B용뿐입니다. 두 기반 모델이 모두 비상업이라 출하 에셋 생산에는 쓸 수 없고, 내부 평가는 위 FLUX 항목의 범위 안에서만 가능합니다. 4B용 LoRA는 공개되지 않았고, 9B LoRA는 은닉 차원이 달라 4B에 넣을 수 없습니다.
   - [DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md)는 로열티 없는 사용·수정·배포를 허용합니다. 다만 수출통제가 금지하는 최종 용도(군사, 무기 개발 등)는 제외합니다.
 - 조건 모델의 배포 경로도 따로 확인합니다. TRELLIS.2가 쓰는 DINOv3의 Hugging Face 원본 저장소(`facebook/dinov3-*`)는 수동 승인제이고, 보고된 대기는 십여 분부터 며칠 이상까지이며 소속·국가로 거절되기도 합니다. DINOv3 팀원은 승인을 자기 팀이 처리하지 않는다며 timm 배포본을 대안으로 안내했습니다([이슈 #367](https://github.com/facebookresearch/dinov3/issues/367), 2026-10-05). `timm/vit_large_patch16_dinov3.lvd1689m`은 승인 없이 받을 수 있고 라이선스는 같은 `dinov3-license`입니다(HF API `gated=false`, 확인 2026-11-03). timm 배포본은 가중치 이름이 달라 원본 형식을 기대하는 코드에 넣으려면 키 대응 변환이 필요합니다.
