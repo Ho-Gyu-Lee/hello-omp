@@ -18,6 +18,7 @@ const CHILD_ENV_OWNED_KEYS = [...Object.keys(CHILD_ENV_OVERRIDES), "PATH"].map(k
 const REGISTRY_PATH_COMMAND = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetEnvironmentVariable('Path','Machine'); [Environment]::GetEnvironmentVariable('Path','User')";
 const RESTART_NOTE = "not on this shell's PATH yet; restart the terminal and omp to use it";
 const SHELL_ONLY_NOTE = "found only through this shell's PATH, not the registry PATH; new terminals see it only if their startup adds the same entry";
+const NPM_PATH_HINT = "add the npm global bin directory (`npm prefix -g`, plus /bin outside Windows) to PATH";
 
 type Mode = "check" | "report" | "install";
 
@@ -86,8 +87,9 @@ const LANGUAGES: Language[] = [
     { id: "cpp", pathHint: "add the clangd bin directory to PATH", Detect: DetectCpp, Inspect: async envs => [await Evaluate("clangd", async path => Run(["clangd", "--version"], path, envs.cwd), envs, CppFix(envs))] },
     { id: "rust", pathHint: "add ~/.cargo/bin to PATH", Detect: envs => RunAny(["rustup", "--version"], envs).ok, Inspect: InspectRust },
     { id: "go", pathHint: "add the directory printed by `go env GOBIN` (or `go env GOPATH` + /bin) to PATH; if go install reported a newer Go requirement, update Go first", Detect: envs => RunAny(["go", "version"], envs).ok, Inspect: async envs => [await Evaluate("gopls", async path => Run(["gopls", "version"], path, envs.cwd), envs, { kind: "command", command: ["go", "install", "golang.org/x/tools/gopls@latest"], probe: ["go", "version"] })] },
-    { id: "python", pathHint: "add the npm global bin directory (`npm prefix -g`, plus /bin outside Windows) to PATH", Detect: DetectPython, Inspect: InspectPython },
+    { id: "python", pathHint: NPM_PATH_HINT, Detect: DetectPython, Inspect: InspectPython },
     { id: "csharp", pathHint: "add ~/.dotnet/tools to PATH", Detect: DetectCsharp, Inspect: async envs => [await Evaluate("csharp-ls", async path => Run(["csharp-ls", "--version"], path, envs.cwd), envs, { kind: "command", command: ["dotnet", "tool", "install", "-g", "csharp-ls"], probe: ["dotnet", "--version"] })] },
+    { id: "typescript", pathHint: NPM_PATH_HINT, Detect: DetectTypescript, Inspect: InspectTypescript },
 ];
 
 const REPO_ROOT = await ResolveExisting(fileURLToPath(new URL("..", import.meta.url)));
@@ -533,15 +535,40 @@ async function ReadMessage(reader: MessageReader): Promise<JsonObject | null>
     }
 }
 
-async function ReadResponse(reader: MessageReader, id: number): Promise<JsonObject | null>
+function ServerRequestResult(request: JsonObject): unknown
+{
+    if (request.method !== "workspace/configuration" || !IsObject(request.params) || !Array.isArray(request.params.items))
+    {
+        return null;
+    }
+
+    return request.params.items.map(() => null);
+}
+
+async function ReadResponse(reader: MessageReader, sink: FileSink, id: number): Promise<JsonObject | null>
 {
     while (true)
     {
         const message = await ReadMessage(reader);
 
-        if (message === null || message.id === id)
+        if (message === null)
         {
-            return message;
+            return null;
+        }
+
+        if (typeof message.method !== "string")
+        {
+            if (message.id === id)
+            {
+                return message;
+            }
+
+            continue;
+        }
+
+        if (message.id !== undefined)
+        {
+            WriteMessage(sink, { jsonrpc: "2.0", id: message.id, result: ServerRequestResult(message) });
         }
     }
 }
@@ -620,7 +647,7 @@ async function ProbeLanguageServer(command: string[], path: string, cwd: string)
     try
     {
         WriteMessage(child.stdin, { jsonrpc: "2.0", id: 1, method: "initialize", params: { processId: process.pid, rootUri: null, capabilities: {} } });
-        const initialize = await Promise.race([ReadResponse(reader, 1), deadline.promise]);
+        const initialize = await Promise.race([ReadResponse(reader, child.stdin, 1), deadline.promise]);
         const result = initialize?.result;
         let reason = `no initialize result (the server exited, answered without a result, or took longer than ${PROBE_TIMEOUT_MS / 1000}s)`;
 
@@ -628,24 +655,28 @@ async function ProbeLanguageServer(command: string[], path: string, cwd: string)
         {
             WriteMessage(child.stdin, { jsonrpc: "2.0", method: "initialized", params: {} });
             WriteMessage(child.stdin, { jsonrpc: "2.0", id: 2, method: "shutdown" });
-            const shutdown = await Promise.race([ReadResponse(reader, 2), deadline.promise]);
+            const shutdown = await Promise.race([ReadResponse(reader, child.stdin, 2), deadline.promise]);
 
-            if (shutdown !== null)
+            if (shutdown === null)
+            {
+                reason = `no shutdown response within ${PROBE_TIMEOUT_MS / 1000}s`;
+            }
+            else if (shutdown.result !== null)
+            {
+                reason = `shutdown did not succeed: ${JSON.stringify(shutdown.error ?? shutdown.result ?? "no result")}`;
+            }
+            else
             {
                 WriteMessage(child.stdin, { jsonrpc: "2.0", method: "exit" });
                 child.stdin.end();
                 const exitCode = await Promise.race([child.exited, deadline.promise]);
 
-                if (exitCode === 0)
+                if (exitCode !== null)
                 {
                     return { ok: true, stdout: "", output: DescribeServer(result) };
                 }
 
-                reason = exitCode === null ? `did not exit within ${PROBE_TIMEOUT_MS / 1000}s after shutdown` : `exited with code ${exitCode} after shutdown`;
-            }
-            else
-            {
-                reason = `no shutdown response within ${PROBE_TIMEOUT_MS / 1000}s`;
+                reason = `did not exit within ${PROBE_TIMEOUT_MS / 1000}s after shutdown`;
             }
         }
 
@@ -775,10 +806,31 @@ function DetectPython(envs: ProbeEnvs): boolean
     return ["python3", "python"].some(name => RunAny([name, "--version"], envs).ok);
 }
 
+function NpmGlobalFix(packageName: string, envs: ProbeEnvs): Fix
+{
+    if (FindCommand("npm", envs))
+    {
+        return { kind: "command", command: ["npm", "install", "-g", packageName], probe: ["npm", "--version"] };
+    }
+
+    return { kind: "manual", text: `install Node.js (npm), then run npm install -g ${packageName}` };
+}
+
 async function InspectPython(envs: ProbeEnvs): Promise<Finding[]>
 {
-    const fix: Fix = FindCommand("npm", envs) ? { kind: "command", command: ["npm", "install", "-g", "pyright"], probe: ["npm", "--version"] } : { kind: "manual", text: "install Node.js (npm), then run npm install -g pyright" };
-    return [await Evaluate("pyright-langserver", path => ProbeLanguageServer(["pyright-langserver", "--stdio"], path, envs.cwd), envs, fix)];
+    return [await Evaluate("pyright-langserver", path => ProbeLanguageServer(["pyright-langserver", "--stdio"], path, envs.cwd), envs, NpmGlobalFix("pyright", envs))];
+}
+
+function DetectTypescript(envs: ProbeEnvs): boolean
+{
+    return ["node", "bun"].some(name => RunAny([name, "--version"], envs).ok);
+}
+
+async function InspectTypescript(envs: ProbeEnvs): Promise<Finding[]>
+{
+    const native = await Evaluate("tsc --lsp", path => ProbeLanguageServer(["tsc", "--lsp", "--stdio"], path, envs.cwd), envs, NpmGlobalFix("typescript", envs));
+    const wrapper = await Evaluate("typescript-language-server", async path => Run(["typescript-language-server", "--version"], path, envs.cwd), envs, NpmGlobalFix("typescript-language-server", envs));
+    return [native, wrapper];
 }
 
 function DetectCsharp(envs: ProbeEnvs): boolean

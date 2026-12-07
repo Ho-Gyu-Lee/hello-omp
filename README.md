@@ -80,15 +80,16 @@ sh setup.sh
 
 ## 언어 서버(LSP)
 
-OMP는 서버 명령이 해석되고(프로젝트 로컬 bin을 먼저, 그다음 PATH) OMP를 시작한 디렉터리에 root marker가 있을 때 언어 서버를 켠다. clangd·rust-analyzer·gopls·pyright는 OMP 기본 정의가 있어 설치만 하면 되고, 기본 정의에 없는 csharp-ls는 `config/lsp.json`이 정의한다.
+OMP는 서버 명령이 해석되고(프로젝트 로컬 bin을 먼저, 그다음 PATH) OMP를 시작한 디렉터리에 root marker가 있을 때 언어 서버를 켠다. clangd·rust-analyzer·gopls·pyright와 TypeScript/JavaScript의 `tsc --lsp`·typescript-language-server는 OMP 기본 정의가 있어 설치만 하면 되고, 기본 정의에 없는 csharp-ls는 `config/lsp.json`이 정의한다.
 
 - **공유 정의:** setup 8단계가 `config/lsp.json`을 `<configdir>/.lsp.yml`로 쓴다. OMP는 같은 폴더에서 `lsp.json` > `.lsp.json` > `lsp.yaml` > `.lsp.yaml` > `lsp.yml` > `.lsp.yml` 순으로 우선하고 서버마다 필드 단위로 덮어쓰므로, PC별 값은 `<configdir>/lsp.json`에 바꿀 필드만 쓴다(예: `{"servers": {"csharp-ls": {"args": []}}}`). `.lsp.yml`을 직접 고치면 다음 setup이 되돌린다. 첫 줄이 관리 표식이 아닌 `.lsp.yml`이 이미 있으면 사용자 파일로 보고 사전 점검에서 멈추므로, 그 내용을 `lsp.json`으로 옮기고 지운 뒤 다시 실행한다. 다른 도구의 설정 폴더(`~/.claude` 등)나 홈의 `lsp.*`에 같은 서버의 같은 필드가 있으면 공유 정의가 이긴다.
-- **점검:** setup은 도구 체인이 있는 언어(C/C++는 컴파일러, Rust는 rustup, Go는 go, Python은 python, C#은 .NET SDK)마다 PC 전역의 서버 명령이 실제로 실행되는지 보고하고, 실패해도 계속 진행한다. rust-analyzer는 PATH의 명령과 설치된 rustup 툴체인마다 따로 판정한다. Windows에서는 현재 셸의 PATH와 레지스트리 PATH를 따로 확인해, 새 터미널에서만 보이는 서버는 재시작 안내와 함께 통과로 본다. 프로젝트 로컬 실행 파일(`node_modules/.bin`, `.venv` 등)과 프로젝트별 서버 선택은 점검하지 않는다.
-- **설치:** `bun scripts/setup-lsp.ts --install`이 실행에 실패한 서버만 설치한다. rust-analyzer는 `rustup component add`, gopls는 `go install`, pyright는 `npm install -g`(Node.js 필요), csharp-ls는 `dotnet tool install -g`, clangd는 Windows에서 winget을 쓴다. macOS clangd는 Xcode Command Line Tools, Linux clangd는 배포판 패키지로 직접 설치한다. 도구 체인 자체는 설치하지 않는다. 설치 뒤에는 새 터미널에서 OMP를 다시 시작한다.
+- **점검:** setup은 도구 체인이 있는 언어(C/C++는 컴파일러, Rust는 rustup, Go는 go, Python은 python, C#은 .NET SDK, TypeScript/JavaScript는 node 또는 bun)마다 PC 전역의 서버 명령이 실제로 실행되는지 보고하고, 실패해도 계속 진행한다. rust-analyzer는 PATH의 명령과 설치된 rustup 툴체인마다 따로 판정한다. Windows에서는 현재 셸의 PATH와 레지스트리 PATH를 따로 확인해, 새 터미널에서만 보이는 서버는 재시작 안내와 함께 통과로 본다. 프로젝트 로컬 실행 파일(`node_modules/.bin`, `.venv` 등)과 프로젝트별 서버 선택은 점검하지 않는다.
+- **설치:** `bun scripts/setup-lsp.ts --install`이 실행에 실패한 서버만 설치한다. rust-analyzer는 `rustup component add`, gopls는 `go install`, pyright·typescript·typescript-language-server는 `npm install -g`(Node.js 필요), csharp-ls는 `dotnet tool install -g`, clangd는 Windows에서 winget을 쓴다. macOS clangd는 Xcode Command Line Tools, Linux clangd는 배포판 패키지로 직접 설치한다. 도구 체인 자체는 설치하지 않는다. 설치 뒤에는 새 터미널에서 OMP를 다시 시작한다.
 - **언어 선택:** 감지 결과와 다르게 하려면 `<configdir>/lsp-languages.json`에 `{"python": false, "cpp": true}`처럼 쓴다. `true`는 감지와 무관하게 점검하고 `false`는 제외한다. PC마다 두는 파일이라 레포에 넣지 않는다.
 - **C# 서버:** omnisharp와 csharp-ls가 둘 다 설치되면 OMP 기본 순서대로 omnisharp가 선택된다. csharp-ls를 쓰려면 `<configdir>/lsp.json`에 `{"servers": {"omnisharp": {"disabled": true}}}`를 쓴다.
 - **rustup 툴체인:** 점검 뒤 rustup이 새로 받은 툴체인(프로젝트의 `rust-toolchain.toml` 등)에는 rust-analyzer가 없을 수 있다. 그 프로젝트가 허용하면 `rust-toolchain.toml`에 `components = ["rust-analyzer"]`를 넣고, 아니면 `--install`을 다시 실행한다.
-- **확인 범위:** `.lsp.yml` 배포와 `lsp.json` 필드 재정의는 OMP 19.4.7에서, Windows의 npm `.cmd` 서버 실행은 Bun 1.4.5에서 확인했다. 다른 버전에서는 프로젝트 디렉터리에서 OMP의 `lsp status`로 서버가 잡히는지 확인한다.
+- **TypeScript 서버:** OMP는 프로젝트의 `tsc`(`node_modules/.bin`, 없으면 PATH)가 TypeScript 7 이상이면 `tsc --lsp`를, 6 이하면 typescript-language-server를 쓴다. 전역 `tsc`는 로컬 TypeScript가 없는 프로젝트용이라 점검은 `tsc --lsp`가 응답해야 통과하고, typescript-language-server는 TypeScript 6 이하를 고정한 프로젝트용이다. 두 서버 모두 실행에 Node.js가 필요하다. root marker는 `package.json`·`tsconfig.json`·`jsconfig.json`이라 이 파일이 없는 폴더의 단독 Bun 스크립트에서는 서버가 켜지지 않는다. Bun 전역(`Bun`·`bun:*`)의 타입은 `@types/bun`을 설치하고 `tsconfig.json`의 `compilerOptions.types`에 `"bun"`을 넣어야 잡힌다. TypeScript 7.0.2에서는 `@types/bun` 설치만으로는 `Cannot find name 'Bun'`이 났다.
+- **확인 범위:** `.lsp.yml` 배포와 `lsp.json` 필드 재정의는 OMP 19.4.7에서, Windows의 npm `.cmd` 서버 실행은 Bun 1.4.5에서 확인했다. TypeScript 서버 선택(전역 TypeScript 7.0.2의 `tsc --lsp`, 로컬 TypeScript 5.9.3의 typescript-language-server)은 OMP 19.4.7에서 확인했다. 다른 버전에서는 프로젝트 디렉터리에서 OMP의 `lsp status`로 서버가 잡히는지 확인한다.
 
 ## 명령과 스킬
 
