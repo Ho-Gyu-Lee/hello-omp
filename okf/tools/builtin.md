@@ -50,3 +50,4 @@ omp는 배터리 포함이다. 기본으로 되는 일에 MCP를 두지 않으�
 - 새로 쓰는 작업용 자동화·분석·재현·스모크 스크립트는 TypeScript(`.ts`)로 저장하고 `bun <파일.ts>`로 실행한다. 위치는 [워크플로](/workflow.md)의 작업 디렉터리를 따른다. 기존 제품 코드·프로젝트 테스트·빌드 도구를 이식하라는 뜻은 아니다.
 - 전용 도구 → 기존 프로젝트 명령·CLI → 파일이 필요 없으면 `eval`의 `language: "js"`(Bun) → 보존·재실행이 필요하면 `.ts` 순으로 고르고, 스크립트 하나 때문에 npm 패키지·가상환경을 추가하지 않는다.
 - Python 지원은 선택 사유가 아니다. 편의·습관으로 `eval language: "py"`·`python -c`·새 `.py`로 바꾸지 않고 같은 작업의 코드를 언어 사이에 나누지 않는다. 다른 언어는 사용자 지정, 기존 프로젝트의 언어·실행 환경, 필수 도구의 런타임 제약이 있을 때만 쓰고 근거와 최소 범위를 밝힌다. Bun이 필요한데 없으면 설치·대체의 승인을 받으며 Python으로 조용히 대체하지 않는다.
+- TypeScript 6.0부터 `compilerOptions.types`의 기본값이 `[]`라 `node_modules/@types`의 패키지를 자동으로 포함하지 않는다. Bun 프로젝트의 `tsconfig.json`에는 `@types/bun`을 설치하고 `"types": ["bun"]`도 넣는다. 빠지면 타입 검사와 언어 서버가 `Cannot find name 'Bun'`을 낸다([TypeScript 6.0](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html), [Bun](https://bun.com/docs/typescript-6), TypeScript 7.0.2 실측: 2026-12-07).
