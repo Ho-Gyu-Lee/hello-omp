@@ -108,6 +108,13 @@ if ($LASTEXITCODE -ne 0)
     exit $LASTEXITCODE
 }
 
+& bun (Join-Path $scriptDir 'scripts\setup-lsp.ts') --check $configDir
+if ($LASTEXITCODE -ne 0)
+{
+    Write-Error "LSP config preflight failed"
+    exit $LASTEXITCODE
+}
+
 $sOkfAbs = (Join-Path $configDir 'okf') -replace '\\', '/'
 $sOkfSourceAbs = (Join-Path $scriptDir 'okf') -replace '\\', '/'
 $sFillOkfPaths = Join-Path $scriptDir 'scripts\FillOkfPaths.ts'
@@ -272,7 +279,14 @@ if ($LASTEXITCODE -ne 0)
     exit $LASTEXITCODE
 }
 
-Write-Host "[8/8] retiring removed managed items and verifying settings..."
+Write-Host "[8/8] deploying shared LSP config, checking language servers, retiring removed managed items and verifying settings..."
+& bun (Join-Path $scriptDir 'scripts\setup-lsp.ts') $configDir
+if ($LASTEXITCODE -ne 0)
+{
+    Write-Error "LSP config deployment failed"
+    exit $LASTEXITCODE
+}
+
 & bun (Join-Path $scriptDir 'scripts\sync-managed.ts') $configDir
 if ($LASTEXITCODE -ne 0)
 {

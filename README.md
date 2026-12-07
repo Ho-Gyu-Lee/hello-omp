@@ -8,6 +8,7 @@
 hello-omp/
   setup.sh / setup.ps1     OS별 부트스트랩 (사전 점검 후 8단계 배포)
   config/settings.conf     OMP 설정 키의 단일 소스: 역할별 모델·fallback·advisor·표시·도구 승인·격리·이미지 생성
+  config/lsp.json          OMP 기본 정의에 없는 언어 서버의 공유 정의 (→ <configdir>/.lsp.yml)
   rules/RULES.md           모든 에이전트(서브에이전트 포함)에 매 요청 적용되는 공통 방향 (sticky rule)
   rules/AGENTS.md          메인 세션 전용 규칙: 소통·질문·검증·독립 검토·지식 기록
   rules/WATCHDOG.md        advisor 전용 지침 (한국어 노트, 근거 없는 빈 노트 금지, 처리량·위험 실행·중단 지시 감시)
@@ -18,7 +19,7 @@ hello-omp/
   commands/                슬래시 명령 /interview, /arch-review, /project-map, /cleanup
   skills/                  archify, goldfish-review, knowledge-sync, project-map
   extensions/              런타임 확장 (dangerous-tool-guard, AdvisorFinalAnswer)
-  scripts/                 validate-okf, deploy-okf, deploy-skills, sync-managed, FillOkfPaths, usage-report
+  scripts/                 validate-okf, deploy-okf, deploy-skills, setup-lsp, sync-managed, FillOkfPaths, usage-report
   AGENTS.md                이 레포에만 적용하는 프로젝트 지침
   agents/                  사용자 정의 에이전트 design-reviewer, design-drafter (그 밖은 빌트인 + 역할별 모델)
 ```
@@ -77,6 +78,18 @@ sh setup.sh
 
 이미지 생성 도구는 켜 두고(`generate_image.enabled=true`) `image` 역할을 구독 경로의 `openai-codex/gpt-image-2`로 고정하며 fallback을 두지 않는다. API 과금 경로로 자동 전환되지 않게 하려는 것으로, 이유와 한계는 [에이전트 가이드](okf/agents/guide.md#현재-배정의-이유)를 본다.
 
+## 언어 서버(LSP)
+
+OMP는 서버 명령이 해석되고(프로젝트 로컬 bin을 먼저, 그다음 PATH) OMP를 시작한 디렉터리에 root marker가 있을 때 언어 서버를 켠다. clangd·rust-analyzer·gopls·pyright는 OMP 기본 정의가 있어 설치만 하면 되고, 기본 정의에 없는 csharp-ls는 `config/lsp.json`이 정의한다.
+
+- **공유 정의:** setup 8단계가 `config/lsp.json`을 `<configdir>/.lsp.yml`로 쓴다. OMP는 같은 폴더에서 `lsp.json` > `.lsp.json` > `lsp.yaml` > `.lsp.yaml` > `lsp.yml` > `.lsp.yml` 순으로 우선하고 서버마다 필드 단위로 덮어쓰므로, PC별 값은 `<configdir>/lsp.json`에 바꿀 필드만 쓴다(예: `{"servers": {"csharp-ls": {"args": []}}}`). `.lsp.yml`을 직접 고치면 다음 setup이 되돌린다. 첫 줄이 관리 표식이 아닌 `.lsp.yml`이 이미 있으면 사용자 파일로 보고 사전 점검에서 멈추므로, 그 내용을 `lsp.json`으로 옮기고 지운 뒤 다시 실행한다. 다른 도구의 설정 폴더(`~/.claude` 등)나 홈의 `lsp.*`에 같은 서버의 같은 필드가 있으면 공유 정의가 이긴다.
+- **점검:** setup은 도구 체인이 있는 언어(C/C++는 컴파일러, Rust는 rustup, Go는 go, Python은 python, C#은 .NET SDK)마다 PC 전역의 서버 명령이 실제로 실행되는지 보고하고, 실패해도 계속 진행한다. rust-analyzer는 PATH의 명령과 설치된 rustup 툴체인마다 따로 판정한다. Windows에서는 현재 셸의 PATH와 레지스트리 PATH를 따로 확인해, 새 터미널에서만 보이는 서버는 재시작 안내와 함께 통과로 본다. 프로젝트 로컬 실행 파일(`node_modules/.bin`, `.venv` 등)과 프로젝트별 서버 선택은 점검하지 않는다.
+- **설치:** `bun scripts/setup-lsp.ts --install`이 실행에 실패한 서버만 설치한다. rust-analyzer는 `rustup component add`, gopls는 `go install`, pyright는 `npm install -g`(Node.js 필요), csharp-ls는 `dotnet tool install -g`, clangd는 Windows에서 winget을 쓴다. macOS clangd는 Xcode Command Line Tools, Linux clangd는 배포판 패키지로 직접 설치한다. 도구 체인 자체는 설치하지 않는다. 설치 뒤에는 새 터미널에서 OMP를 다시 시작한다.
+- **언어 선택:** 감지 결과와 다르게 하려면 `<configdir>/lsp-languages.json`에 `{"python": false, "cpp": true}`처럼 쓴다. `true`는 감지와 무관하게 점검하고 `false`는 제외한다. PC마다 두는 파일이라 레포에 넣지 않는다.
+- **C# 서버:** omnisharp와 csharp-ls가 둘 다 설치되면 OMP 기본 순서대로 omnisharp가 선택된다. csharp-ls를 쓰려면 `<configdir>/lsp.json`에 `{"servers": {"omnisharp": {"disabled": true}}}`를 쓴다.
+- **rustup 툴체인:** 점검 뒤 rustup이 새로 받은 툴체인(프로젝트의 `rust-toolchain.toml` 등)에는 rust-analyzer가 없을 수 있다. 그 프로젝트가 허용하면 `rust-toolchain.toml`에 `components = ["rust-analyzer"]`를 넣고, 아니면 `--install`을 다시 실행한다.
+- **확인 범위:** `.lsp.yml` 배포와 `lsp.json` 필드 재정의는 OMP 19.4.7에서, Windows의 npm `.cmd` 서버 실행은 Bun 1.4.5에서 확인했다. 다른 버전에서는 프로젝트 디렉터리에서 OMP의 `lsp status`로 서버가 잡히는지 확인한다.
+
 ## 명령과 스킬
 
 | 입력 | 하는 일 |
@@ -93,7 +106,7 @@ sh setup.sh
 
 ## 배포 순서 (setup이 수행)
 
-사전 점검(하나라도 걸리면 설정을 바꾸기 전에 중단): `omp`·`bun` PATH, `task.perCallModel` 지원(OMP 18.14.2 이상), `<configdir>`가 레포 루트와 다른지, `deploy-skills.ts --check`(OKF·스킬 경로 겹침), `deploy-okf.ts --check`(로컬 지식 검증·이전 setup의 삭제 감지·레거시 이관 충돌·생성할 `okf-*` 규칙 이름이 개념끼리 겹치거나 `okf_source` 없는 사용자 규칙(`.md`·`.mdc`)과 겹치는지·`rules` 디렉터리나 `okf-*` 규칙이 링크인지).
+사전 점검(하나라도 걸리면 설정을 바꾸기 전에 중단): `omp`·`bun` PATH, `task.perCallModel` 지원(OMP 18.14.2 이상), `<configdir>`가 레포 루트와 다른지, `deploy-skills.ts --check`(OKF·스킬 경로 겹침), `deploy-okf.ts --check`(로컬 지식 검증·이전 setup의 삭제 감지·레거시 이관 충돌·생성할 `okf-*` 규칙 이름이 개념끼리 겹치거나 `okf_source` 없는 사용자 규칙(`.md`·`.mdc`)과 겹치는지·`rules` 디렉터리나 `okf-*` 규칙이 링크인지), `setup-lsp.ts --check`(`config/lsp.json` 서버 정의 형식, `lsp-languages.json` 값, `<configdir>/.lsp.yml`이 관리본인 일반 파일인지).
 
 1. **설정:** `config/settings.conf`의 키를 `omp config set`으로 적용한다.
 2. **글로벌 룰:** `rules/AGENTS.md`·`rules/RULES.md`·`rules/WATCHDOG.md`·`rules/PERSONALITY.md`·`rules/TITLE_SYSTEM.md` → `<configdir>/`(각 기존 파일은 최초 1회 `.bak`). `AGENTS.md`·`RULES.md`의 자리표시자 `__OKF_DIR__`(배포본)·`__OKF_SOURCE_DIR__`(소스)를 절대경로로 바꾼다. 다른 자리표시자는 없으므로 레포 루트가 필요하면 `__OKF_SOURCE_DIR__/..`로 쓴다. `TITLE_SYSTEM.md`는 OMP가 일반 config base(기본 `~/.omp/agent`)에서 찾는다. OMP 18.18.7 이하에서는 `PI_CODING_AGENT_DIR`이 그 위치를 바꾸지 않아 이 변수로 격리 배포하면 제목 프롬프트가 적용되지 않고, 18.18.8부터는 그 위치도 이 변수를 따른다(설치본 `src/config.ts`와 18.20.0 실측, 확인 2026-11-13. `omp://config-usage.md`에는 이전 동작이 남아 있다). setup은 이 변수가 있으면 버전과 무관하게 경고한다. `ttsr/*.md` → `<configdir>/rules/`(같은 이름 덮어씀, `okf-*` 생성 규칙과 다른 이름).
@@ -102,7 +115,7 @@ sh setup.sh
 5. **에이전트(있을 때만):** `agents/*.md` → `<configdir>/agents/`.
 6. **명령:** `commands/*.md` → `<configdir>/commands/`. 다른 사용자 명령은 보존한다. 명령·스킬은 자리표시자를 치환하지 않으므로 OKF가 필요하면 전역 지침의 OKF 절대경로를 가리킨다.
 7. **스킬:** `skills/<name>/` → `<configdir>/skills/<name>/`. 동일본은 생략하고, 다른 기존본은 `<configdir>/.skill-backup-<고유값>/`에 보존한 뒤 교체한다.
-8. **관리 항목 동기화:** `sync-managed.ts`가 배포 기록 `<configdir>/.hello-omp-managed.json`을 갱신한다. 레포에서 사라진 설정 키는 setup이 적용한 값 그대로일 때만 `omp config reset`하고, 사라진 확장·에이전트·명령·TTSR 규칙·스킬은 바뀌지 않았을 때만 `<configdir>/.managed-retired-<stamp>/`로 옮긴다. 모든 키가 `omp config list --json`과 일치하는지 검증한다.
+8. **LSP·관리 항목 동기화:** `setup-lsp.ts`가 `config/lsp.json`을 `<configdir>/.lsp.yml`로 배포하고 언어 서버를 점검한다([언어 서버](#언어-서버lsp)). 이어서 `sync-managed.ts`가 배포 기록 `<configdir>/.hello-omp-managed.json`을 갱신한다. 레포에서 사라진 설정 키는 setup이 적용한 값 그대로일 때만 `omp config reset`하고, 사라진 확장·에이전트·명령·TTSR 규칙·스킬은 바뀌지 않았을 때만 `<configdir>/.managed-retired-<stamp>/`로 옮긴다. 모든 키가 `omp config list --json`과 일치하는지 검증한다.
 
 2단계의 `AGENTS.md`·`RULES.md`와 5단계의 에이전트 파일은 `scripts/FillOkfPaths.ts`가 자리표시자를 바꿔 쓰고, 나머지 파일은 그대로 복사한다.
 

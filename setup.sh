@@ -87,6 +87,7 @@ fi
 mkdir -p "${configDir}"
 bun "${sScriptDir}/scripts/deploy-skills.ts" --check "${configDir}"
 bun "${sScriptDir}/scripts/deploy-okf.ts" --check "${configDir}"
+bun "${sScriptDir}/scripts/setup-lsp.ts" --check "${configDir}"
 okfAbs=$(printf '%s' "${configDir}/okf" | sed 's|\\|/|g')
 okfSourceAbs=$(printf '%s' "${sScriptDir}/okf" | sed 's|\\|/|g')
 
@@ -230,7 +231,8 @@ fi
 echo "[7/8] deploying bundled skills..."
 bun "${sScriptDir}/scripts/deploy-skills.ts" "${configDir}"
 
-echo "[8/8] retiring removed managed items and verifying settings..."
+echo "[8/8] deploying shared LSP config, checking language servers, retiring removed managed items and verifying settings..."
+bun "${sScriptDir}/scripts/setup-lsp.ts" "${configDir}"
 bun "${sScriptDir}/scripts/sync-managed.ts" "${configDir}"
 
 echo ""
