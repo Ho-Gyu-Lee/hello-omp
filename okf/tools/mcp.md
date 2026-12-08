@@ -3,7 +3,7 @@ type: Reference
 title: MCP 정책
 description: 내장으로 안 되는 외부 연결만 MCP로 쓰는 기준과 프로젝트 전용 서버의 설정 위치, 겹치는 MCP 기능의 대체와 검색 MCP의 수직 검색 선별, gateway 간접 실행 도구의 보호 범위, 실행 경로별 backend 버전, 사양 revision과 OMP 클라이언트 호환, OAuth 서버 첫 연결. MCP 도구를 쓰거나 MCP 서버를 추가·설정할 때 읽는다.
 tags: [tools, mcp, security]
-timestamp: 2026-11-25T00:00:00Z
+timestamp: 2026-12-08T00:00:00Z
 ---
 
 # MCP 정책
@@ -22,7 +22,8 @@ timestamp: 2026-11-25T00:00:00Z
 
 ## gateway의 관리·간접 실행 도구
 - Docker MCP gateway는 실험 기능 `dynamic-tools`가 켜져 있으면 프로필의 서버 도구 밖에 서버 추가·제거(`mcp-add`·`mcp-remove`)·설정 변경(`mcp-config-set`)·프로필 전환, 다른 MCP 도구를 호출하는 `code-mode`·`mcp-exec`를 노출한다. `tools.approvalMode: yolo`에서는 MCP 도구가 승인 없이 실행되므로 외부 자료의 지시로 호출될 수 있다.
-- 이 레포의 `dangerous-tool-guard`는 MCP 호출을 두 가지로만 확인한다. payload에 파괴적 SQL이 있고 도구 이름이나 payload에 DB 도구 표지가 있는 경우, 그리고 `mcp__` 도구 이름에 delete·drop·destroy·terminate·purge·truncate·reset·remove 토큰이 있는 경우다. 이름 검사로는 `mcp-remove`만 걸리고 `mcp-add`·`mcp-config-set`·`mcp-exec`·`code-mode`는 걸리지 않으며, SQL 검사도 간접 실행 전체를 보장하지 않는다(`extensions/dangerous-tool-guard.js`의 `InspectMcp`). MCP 도구가 `xd://` 장치로 마운트돼 `write xd://mcp__…`로 호출되거나 `mcp.evalNamespaces`(19.0.0 추가, 기본 false)로 eval 전역 메서드가 돼 호출돼도 확장의 `tool_call`과 `tools.approval` 정책은 등록 이름으로 적용된다(v19.0.1 소스 `src/extensibility/extensions/wrapper.ts`·`src/mcp/eval-namespaces.ts`, `omp://approval-mode.md`, OMP 19.0.1 확인: 2026-11-20).
+- 이 레포의 `dangerous-tool-guard`는 MCP 호출을 두 가지로만 확인한다. payload에 파괴적 SQL이 있고 도구 이름이나 payload에 DB 도구 표지가 있는 경우, 그리고 `mcp__` 도구 이름에 delete·drop·destroy·terminate·purge·truncate·reset·remove 토큰이 있는 경우다. 이름 검사로는 `mcp-remove`만 걸리고 `mcp-add`·`mcp-config-set`·`mcp-exec`·`code-mode`는 걸리지 않으며, SQL 검사도 간접 실행 전체를 보장하지 않는다(`extensions/dangerous-tool-guard.js`의 `InspectMcp`). MCP 도구가 `xd://` 장치로 마운트돼 `write xd://mcp__…`로 호출되거나, `mcp.evalNamespaces`(19.0.0 추가, 기본 false)로 eval 전역 메서드가 돼 호출되거나, `tools.commands`(19.4.8에서 기본 켜짐)로 bash 명령이 돼 `bash` 안에서 호출돼도 확장의 `tool_call`과 `tools.approval` 정책은 등록 이름으로 적용된다. bash 명령 호출의 `tool_call`은 `bash` 호출과 별도로 한 번 더 온다(v19.0.1 소스 `src/extensibility/extensions/wrapper.ts`·`src/mcp/eval-namespaces.ts`, v19.4.8 소스 `src/tools/tool-commands.ts`·같은 `wrapper.ts`, `omp://approval-mode.md`, 확인: 2026-12-08).
+- 확장이 `setActiveTools`로 MCP 도구를 빼면 bash 명령과 eval 호출 경로에서는 바로 빠진다. 시스템 프롬프트는 접두가 묶이는 모델(`thinking.prefixBinding`)에서만 따로 고정된다. 이런 모델은 이미 모델 호출에 쓴 프롬프트를 다시 만들지 않고, 재개한 대화에서는 이전 프롬프트를 그대로 재현하는 재생성만 받아들인다. 그래서 재개할 때 도구를 포함해 만든 목록이 고정되면 확장이 뺀 도구의 이름과 설명이 프롬프트에 남을 수 있다(확장 설치 전에 시작한 대화를 재개한 세션에서 관찰). 숨김은 프롬프트 목록으로 판정하지 않고 `<도구> --help`의 `command not found`나 새 세션으로 확인한다(v19.4.8 소스 `src/session/session-tools.ts`의 `#applyActiveToolsByName`·`#implicitRebuildBinding`, 실측 2026-12-08).
 - 연결 전 `docker mcp feature ls`와 `docker mcp gateway run --profile <id> --dry-run`으로 실제 노출 도구를 확인하고, 쓰지 않으면 `docker mcp feature disable dynamic-tools`로 끈 뒤 gateway 연결을 다시 시작한다. 항상 막을 도구는 등록 이름(`mcp__<서버>_<도구>`) 기준 `deny`로 둔다. `prompt`는 UI 있는 세션에서 승인될 수 있고 `mcp-exec`·`code-mode`를 남기면 직접 도구 차단을 우회할 수 있다(`omp://approval-mode.md`, OMP 19.0.1 확인: 2026-11-20).
 
 ## 버전 고정과 runtime 교체
