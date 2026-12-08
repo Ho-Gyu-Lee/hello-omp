@@ -3,7 +3,7 @@ type: Reference
 title: omp 기본 도구
 description: OMP 내장 도구의 비자명 계약(AST 기본값, 브라우저, bash 서비스 셸, Windows `/dev/null`, `omp` CLI 인자)과 실행·관측 주체 구분, 긴 작업의 실패 판정, TypeScript+Bun 작업 스크립트를 다루며, 셸·eval·브라우저로 실행·관측하거나 작업 스크립트를 쓸 때 읽는다.
 tags: [tools, builtin, lsp, ast, browser, background, typescript, bun]
-timestamp: 2026-12-06T00:00:00Z
+timestamp: 2026-12-08T00:00:00Z
 ---
 
 # omp 기본 도구
@@ -17,7 +17,7 @@ omp는 배터리 포함이다. 기본으로 되는 일에 MCP를 두지 않으�
 
 ## 실행·관측
 - **실행·환경·관측의 주체를 맞춘다.** 다른 주체(별도 셸, 이전 모듈 인스턴스, 블로킹된 같은 커널)에서 얻은 결과를 대상 주체의 증거로 쓰지 않는다. 예:
-  - 상태가 유지되는 `eval`에서 소스를 갱신한 뒤 이전 모듈의 객체와 새 모듈의 함수를 섞지 않는다(`WeakMap`·클래스 identity는 모듈 인스턴스의 계약). 검증은 새 프로세스의 정식 진입점에서 하며 검증을 완화해 섞인 객체를 받아주지 않는다.
+  - 상태가 유지되는 `eval`에서 소스를 갱신한 뒤 이전 모듈의 객체와 새 모듈의 함수를 섞지 않는다(`WeakMap`·클래스 identity는 모듈 인스턴스의 계약). 검증은 새 프로세스의 정식 진입점에서 하며 검증을 완화해 섞인 객체를 받아주지 않는다. Windows의 Bun 1.4.5는 `file:///` URL로 import한 파일을 `?query`만 바꿔 다시 import하면 그 프로세스에서 처음 읽은 소스를 돌려주고, 경로 문자열에 `?query`를 붙이면 그 파일은 다시 읽지만 그 파일이 정적으로 import하는 모듈은 처음 읽은 소스를 그대로 쓴다(`eval`과 `bun` 프로세스 모두 실측 2026-12-08). 그래서 파일을 고친 뒤의 `eval` 검증은 커널을 `reset`한 뒤 한다.
   - 같은 `eval` 커널의 동기 호출(`Bun.spawnSync`)은 그 커널의 비동기 관측 루프(로그 tail·주기 표본)도 멈춘다. 시각을 재는 하위 프로세스는 `Bun.spawn`이나 별도 프로세스로 실행하고 관측 시각 차이를 지연 근거로 쓰지 않는다.
   - 별도 셸의 `export`는 IDE에서 시작한 빌드에 전달되지 않는다. Visual Studio의 [CMake preset](https://learn.microsoft.com/en-us/cpp/build/cmake-presets-vs)은 변수 확장 뒤 CMake를 호출하므로 target 의존 경로는 target 환경이나 toolchain 진입 파일에서 정한다.
   - bash 도구의 일반 호출은 내장 bash 엔진에서 돈다. OMP 19.0.1에서는 `name`(서비스)·`pty` 실행도 외부 셸이 아니라 omp 내장 셸을 별도 프로세스로 띄워 실행하고 세션의 환경·함수·별칭을 넘겨준다(v19.0.1 소스 `src/launch/services.ts`·`src/tools/bash.ts`의 `shellProcessCommand`, 확인 2026-11-20. 설치본 `omp://tools/bash.md`는 아직 `shellPath`의 외부 셸이라고 적는다). 그래서 `shellPath`를 두지 않은 Windows에서도 서비스의 `uname -s`가 `Windows_NT`였고 `bun`이 `C:\Users\…\.bun\bin\bun.exe`로 잡혔다(실측 2026-11-20). 서비스 셸이 의심되면 `uname -s`·`command -v <도구>`를 서비스로 한 번 실행해 확인한다. 이전 버전(18.14.2 실측)은 서비스를 외부 셸에서 띄워, PATH의 첫 `bash`가 WSL `C:\Windows\System32\bash.exe`이면 서비스가 WSL `/bin/bash`(cwd `/mnt/c/...`)에서 돌았다. 그때 WSL은 기본값으로 Windows PATH를 `/mnt/c/...` 형태로 덧붙이지만([`interop.appendWindowsPath`](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#interop-settings)) 확장자를 보충하지 않으므로 Windows 실행 파일은 `bun.exe`처럼 확장자까지 붙여 부르고(`bun`은 찾지 못하고 `bun.exe`는 찾음, 실측: 2026-11-01), 그래도 찾지 못하면 `C:/` 경로가 아니라 `/mnt/c/...` 절대 경로로 부른다. 이렇게 띄운 Windows 프로세스에는 서비스 pty로 보낸 Ctrl+C(`\x03`)가 전달되지 않았으므로(실측: 2026-10-26) 자기 것임을 확인한 프로세스에 종료 신호를 보내는 다른 경로로 멈추고, 종료 로그와 남은 프로세스로 종료를 확인한다.
