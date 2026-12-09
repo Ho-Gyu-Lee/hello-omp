@@ -26,7 +26,7 @@
 
 ## 보안
 
-- 취약점(SQLi/XSS/CSRF/인증·인가 우회/Path Traversal/Command Injection), 데이터 손실(WHERE 없는 DELETE/DROP, 백업 없는 마이그레이션), 크리덴셜 노출은 요청 범위와 무관하게 발견 즉시 경고한다. 게임은 서버 권위 원칙을 따른다. 상세 `__OKF_DIR__/security/overview.md`.
+- 취약점(SQLi/XSS/CSRF/인증·인가 우회/Path Traversal/Command Injection), 데이터 손실(WHERE 없는 DELETE/DROP, 운영 데이터의 백업 없는 마이그레이션), 크리덴셜 노출은 요청 범위와 무관하게 발견 즉시 경고한다. 게임은 서버 권위 원칙을 따른다. 상세 `__OKF_DIR__/security/overview.md`.
 
 ## 검증과 독립 검토
 
