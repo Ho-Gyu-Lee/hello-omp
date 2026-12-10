@@ -1,9 +1,9 @@
 ---
 type: Checklist
 title: 서버 프로토콜·메모리·큐 운영 기준
-description: 비동기 완료의 상태 소유자 적용, 공유 상수·메시지 ID·codec 경계, 큐 소비 장벽의 처리율 상한, 공유 고정 풀에 상시 예약을 더할 때의 기본값 재도출, Mirror·Asio·OpenSSL·RabbitMQ의 버전별 함정과 Go 서버 의존성(Fiber·go-grpc-middleware·client-go) 갱신의 동작 차이를 다룹니다.
+description: 비동기 완료와 연결별 입력의 처리 순서, 공유 상수·메시지 ID·codec 경계, 큐 소비 장벽의 처리율 상한, 공유 고정 풀 예약의 기본값 재도출, Mirror·Asio·OpenSSL·RabbitMQ·Poco·cpp-httplib·redis-plus-plus의 버전별 함정과 Go 서버 의존성(Fiber·go-grpc-middleware·client-go) 갱신의 동작 차이를 다룹니다.
 tags: [development, server, concurrency, memory, codec, queue]
-timestamp: 2026-11-24T00:00:00Z
+timestamp: 2026-12-10T00:00:00Z
 ---
 
 # 서버 프로토콜·메모리·큐 운영 기준
@@ -12,6 +12,8 @@ timestamp: 2026-11-24T00:00:00Z
 
 ## 프로토콜과 비동기 수명
 - [ ] 비동기 완료(I/O·DB 콜백)와 연결 이벤트(끊김 포함)는 선택한 상태 소유자(단일 로직 스레드·샤드·액터 등)의 처리 순서에서 적용한다. 대기 전후에 다른 명령이 끼어들 수 있으므로 요청 ID·세션/객체 generation·상태 버전을 확인해 역순 완료, 로그아웃 뒤 완료, 이동한 객체의 낡은 결과를 차단한다. 엔티티 generation과 상태 실행 세대는 별개이므로 상태 한정 타이머·완료는 진입 세대도 확인한다([상태 기계·탐색](/development/ai-navigation.md)). 예: 네트워크 스레드가 끊김을 감지해도 소유자가 아직 처리하지 않은 수신 메시지가 남아 있으므로 세션 초기화는 같은 수신 큐에 종료 표시로 넣어 순서대로 처리한다. 다음 접속에서야 올라가는 generation은 재접속 대기 중 처리되는 이전 연결 메시지를 막지 못한다.
+- [ ] 한 연결(소유 단위)의 입력 메시지는 수신 순서대로 같은 직렬 실행 단위에서 처리한다. 순서 번호 검사를 통과한 메시지를 공유 스레드 풀에 넘기거나 패킷마다 별도 작업으로 던지면 같은 세션의 입장·채팅·퇴장이 동시에 또는 역순으로 실행된다. 병렬화는 소유 단위 사이에서만 하고, 실행 모델의 선택은 [개발 방향](/direction.md#동시성과-서버-구조)을 따른다.
+- [ ] 큐가 비어 있으면 호출자 스레드에서 바로 실행하는 디스패처(asio `dispatch`, 처음 들어온 스레드가 큐를 비울 때까지 실행하는 실행기)는 호출자의 잠금과 실행 문맥을 물려받는다. 잠금을 쥐었거나 다른 소유 단위를 실행하는 중에는 항상 큐에 넣고(`post`), 바로 실행은 잠금 없는 최상위 루프에서만 하며, 큐를 비우는 쪽은 한 번에 처리할 작업 수에 상한을 둔다. 잠금 순서 위반을 피하려고 넣은 실행기가 호출자의 잠금 안에서 다른 객체의 작업을 실행해 같은 위반을 다시 만들 수 있다.
 - [ ] 서버·클라이언트가 공유하는 고정 상한(예: 캐릭터당 동시 상태 수)을 바꾸면 wire·서비스 간 이전 이미지·검증 상한·내구 저장 형식 각각의 호환성을 판정한다. 개수 기반 배열은 바이트가 같아도 고정 길이로 채우는 보조 배열은 바뀔 수 있다. golden/고정 바이트 테스트로 실제 변화를 확인하고 바뀌면 프로토콜 버전을 올려 서버와 클라이언트를 함께 배포한다.
 - [ ] Mirror(고정 revision `c4f3739`)는 메시지 ID를 타입명·메서드 시그니처의 16-bit hash로 정하고, 충돌하면 경고만 남기고 handler를 교체해 다른 처리로 조용히 분기한다. 이름을 바꾸면 wire ID가 바뀌고 다른 언어(GDScript·C++)에서 재현하기도 어렵다. ID는 공유 스키마에서 명시 할당하고 중복을 등록 단계에서 실패로 처리한다([`NetworkServer.cs`](https://github.com/MirrorNetworking/Mirror/blob/c4f3739966e151f405be1762d33502794fd034ff/Assets/Mirror/Core/NetworkServer.cs), 조회 2026-10-11).
 
@@ -27,6 +29,13 @@ timestamp: 2026-11-24T00:00:00Z
 - [ ] `SSL_MODE_RELEASE_BUFFERS`는 유휴 TLS buffer 반납(반복 할당)과 연결별 상주 메모리의 교환이다. 전송 wrapper가 실제 설정하는 값을 확인한다([OpenSSL mode 문서](https://docs.openssl.org/4.0/man3/SSL_CTX_set_mode/), 확인 2026-10-15).
 - [ ] Asio의 [associated allocator](https://think-async.com/Asio/asio-1.38.2/doc/asio/overview/core/allocation.html)가 [즉시 완료](https://think-async.com/Asio/asio-1.38.2/doc/asio/overview/composition/immediate_completion.html)·composed operation·executor 전달에서도 보존되는지 고정 소스로 확인한다. type erasure가 모든 allocator property를 전달한다고 가정하지 않는다(1.38.2 문서, 확인 2026-10-15).
 - [ ] `operator new`만 세면 `malloc`·`aligned_alloc`·TLS C 할당을 놓친다. Asio 1.32/Linux에서 캐시를 끄면 `ASIO_DISABLE_STD_ALIGNED_ALLOC`까지 적용해야 기본 경로가 계측한 `operator new`로 이어지며, 캐시 비활성 분기의 [upstream 수정](https://github.com/chriskohlhoff/asio/commit/57bf938c7dc1f6ea1e224fb74e274e397edebcd1)은 1.32.0 태그에는 없고 1.34.0 태그부터 포함된다(확인 2026-10-12). 낮은 버전은 재현 가능한 의존성 패치로 관리하고 설치 헤더를 직접 고치지 않는다.
+
+## C++ 서버 의존성
+
+- [ ] Poco 풀의 대여·반납 계약(1.11.1 소스 확인, 2026-12-10): `ObjectPool::borrowObject()`의 기본 timeout은 0이라 상한에 닿으면 기다리지 않고 null을 돌려주고, factory의 `activateObject`·`deactivateObject`는 풀 mutex를 쥔 채 불리므로 여기서 재접속·PING 같은 네트워크 왕복을 하면 모든 대여가 직렬화된다. 기본 factory는 반납 때 상태를 되돌리지 않으므로 연결 단위 상태(Redis `SELECT`·`AUTH`, MySQL 세션 변수·트랜잭션)는 대여마다 조건 없이 설정하거나 `deactivateObject`에서 되돌린다. `if (db != 0) SELECT`처럼 기본값이면 생략하는 설정은 다른 DB를 고른 채 반납된 연결로 엉뚱한 DB를 읽고 쓴다. 1.11.1의 Redis `PooledConnection`은 빌리지 못한 null도 반납하고 `validateObject`가 늘 true라 끊긴 연결이 풀에 남는다(main은 `isConnected()` 검사와 null 반납 생략을 더함, [1.11.1](https://github.com/pocoproject/poco/blob/poco-1.11.1-release/Redis/include/Poco/Redis/PoolableConnectionFactory.h)·[main](https://github.com/pocoproject/poco/blob/main/Redis/include/Poco/Redis/PoolableConnectionFactory.h)). `Data::SessionPool`은 고갈되면 기다리지 않고 `SessionPoolExhaustedException`을 던지고, MySQL 커넥터의 `SessionImpl::reset()`은 연결 문자열에 `reset=true`가 있을 때만 `mysql_reset_connection`을 부른다(기본 false, [SessionImpl.cpp](https://github.com/pocoproject/poco/blob/poco-1.11.1-release/Data/MySQL/src/SessionImpl.cpp)).
+- [ ] Poco `Timer`는 실행 내내 전역 기본 스레드 풀(`ThreadPool::defaultPool()`, 최대 16개를 넘으면 `NoThreadAvailableException`)의 스레드 하나를 점유하고, 콜백 안에서 `stop()`을 부르면 교착하므로 `restart(0)`을 쓴다. `ThreadPool` 생성자는 `minCapacity`개 OS 스레드를 바로 만들어 시작하므로 세션마다 `ThreadPool`·`Timer`를 두면 접속 수만큼 OS 스레드가 생긴다(1.11.1 `Timer.h`·`ThreadPool.cpp`, 확인 2026-12-10).
+- [ ] cpp-httplib `Client`(v0.70.0 확인)는 요청 하나의 송신부터 응답 수신까지 인스턴스의 `request_mutex_`를 쥐어 같은 인스턴스의 요청을 직렬로 처리하고, `keep_alive_` 기본값이 false라 요청마다 TCP·TLS 연결을 새로 맺는다([httplib.h](https://github.com/yhirose/cpp-httplib/blob/master/httplib.h), 확인 2026-12-10). 여러 스레드가 싱글턴 인스턴스 하나로 외부 API를 동기 호출하면 처리량이 '1 ÷ 요청 왕복 시간'에 묶이고, 기다리는 I/O 스레드에 붙은 세션의 수신이 모두 멈춘다. I/O·로직 스레드에서 동기 호출하지 않고, 호출 작업자마다 인스턴스를 두며 `set_keep_alive(true)`를 명시한다.
+- [ ] redis-plus-plus `Subscriber`는 `ReplyError`·`TimeoutError` 밖의 예외를 한 번 던지면 다시 쓸 수 없어 버리고 새로 만들어야 한다. 같은 객체로 `consume()`을 반복하면 연결이 한 번 끊긴 뒤 서버 사이 구독이 영구히 멈추고 오류 로그만 쌓인다([README](https://github.com/sewenew/redis-plus-plus/blob/master/README.md), 확인 2026-12-10).
 
 ## Go 서버 의존성 갱신
 

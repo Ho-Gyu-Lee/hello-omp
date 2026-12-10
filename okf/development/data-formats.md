@@ -1,9 +1,9 @@
 ---
 type: Concept
 title: 데이터 형식·콘텐츠 게시 계약
-description: 외부 decoder의 길이 검증 한계, 런타임마다 다른 protobuf 문자열의 UTF-8 위반 처리, 부분 생성의 보호 기준 전환, CloudFront minimum TTL의 origin 캐시 지시어 우선 예외를 다룹니다.
+description: 외부 decoder의 길이 검증 한계와 MessagePack-CSharp 보안 기본값, 런타임마다 다른 protobuf 문자열의 UTF-8 위반 처리, 부분 생성의 보호 기준 전환, CloudFront minimum TTL의 origin 캐시 지시어 우선 예외를 다룹니다.
 tags: [development, serialization, content, cdn, cache, editor]
-timestamp: 2026-11-10T00:00:00Z
+timestamp: 2026-12-10T00:00:00Z
 ---
 
 # 데이터 형식·콘텐츠 게시 계약
@@ -13,6 +13,7 @@ timestamp: 2026-11-10T00:00:00Z
 ## 외부 decoder와 길이 검증
 
 - 외부 decoder·생성 런타임이 실패를 bool·오류 코드로 반환한다는 사실은 길이 필드를 안전하게 검사한다는 증거가 아닙니다. 부호 없는 길이를 범위 확인 없이 부호 있는 정수로 바꾼 뒤 `pos + len <= end`만 비교하면 음수 길이가 통과해 읽기 위치가 뒤로 가거나 그 값이 크기 인수로 쓰여 거대한 할당이 일어날 수 있고, 덧셈 overflow도 같은 비교를 무력화합니다. 채택 전에 음수로 해석되는 값·최대값·남은 크기 초과·잘린 입력이 거부되는지 확인하고, CDN·사용자 파일처럼 경로를 신뢰할 수 없는 데이터는 무결성 검증 뒤 decode합니다.
+- MessagePack-CSharp의 기본 옵션은 `Security`가 `MessagePackSecurity.TrustedData`라서(2.3.58 소스 확인) 클라이언트 입력처럼 신뢰하지 않는 데이터는 `UntrustedData`를 명시해야 해시 충돌·깊은 중첩 방어가 켜집니다. 옵션과 별개로 2.5.187 전 판에는 해시 충돌·스택 overflow DoS(CVE-2024-48924), 2.5.303·3.1.9 전 판에는 중첩 배열이 버퍼 길이 상한을 넘는 할당(CVE-2026-92707)이 있으므로 신뢰하지 않는 입력을 역직렬화하는 판은 그 이상으로 올립니다([GHSA-4qm4-8hg2-g2xm](https://github.com/advisories/GHSA-4qm4-8hg2-g2xm), [GHSA-qhrr-8q5h-9q3h](https://github.com/advisories/GHSA-qhrr-8q5h-9q3h), 확인 2026-12-10).
 
 ## 직렬화의 UTF-8 계약
 

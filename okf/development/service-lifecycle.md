@@ -3,7 +3,7 @@ type: Checklist
 title: 서비스 영속성·생존 감시·프로세스와 소유권 수명
 description: 내구 확인·grpc-go·AWS NLB·Karpenter 드레인의 종료 계약, identity 결속 이전, 생존 감시와 장애 반응, pidfd·flock 잠금 파일·컨테이너·Windows 감독의 확인된 함정, 소유권 fencing과 멱등 키 보존 기간의 기준과, 대규모 상태·부하 서비스 운영 설계의 참조 사례(DeepSeek 추론 배포 Q&A)입니다.
 tags: [development, server, persistence, heartbeat, process, pidfd, container, fencing, lifecycle]
-timestamp: 2026-11-14T00:00:00Z
+timestamp: 2026-12-10T00:00:00Z
 ---
 
 # 서비스 영속성·생존 감시·프로세스와 소유권 수명
@@ -22,6 +22,7 @@ timestamp: 2026-11-14T00:00:00Z
 ## 서비스 링크·장애 격리
 - [ ] 감지와 반응을 분리한다. 링크 생존 확인(heartbeat)은 감지이고 상실 뒤 프로세스 종료·재연결·영향 범위 격리는 별도 정책이다. 링크 하나의 상실은 그 지역·요청·엔티티의 장애로 한정해 묶인 모든 연관(보류 중인 이전 commit, 로그아웃 대기 등)을 정리하고 다른 지역의 큐·슬롯 불변조건을 유지한다. 재연결은 유한 backoff 뒤 새 handshake(서버 identity·incarnation) 검증을 거쳐서만 라우팅하고, 이전 연결은 종료 event까지 퇴역 상태로 둬 늦은 frame을 막는다. 종료 호출만 지우면 남은 실패 분기와 회수되지 않는 슬롯이 생기므로 실패 상태 초기화·제출된 요청의 해결·늦은 응답 차단까지 함께 설계한다.
 - [ ] 응답 위치가 감지 대상을 정한다. 소켓/I/O 계층 응답은 프로세스·네트워크 생존만, 로직 loop 응답은 로직 정지(저장소 서비스의 동기 commit·디스크 정지 포함)까지 잡는다. 생존 증거는 PONG만이 아니라 소유 검증(연결 ID·세대)을 통과한 그 연결의 어떤 frame이든 센다. PONG 전용 판정은 큰 메시지 뒤에 밀린 PONG을 침묵으로 오판한다([ZeroMQ `ZMQ_HEARTBEAT_TIMEOUT`](https://github.com/zeromq/libzmq/blob/master/doc/zmq_setsockopt.adoc)·[Erlang tick](https://www.erlang.org/doc/apps/kernel/kernel_app.html)도 모든 트래픽을 센다, 확인 2026-10-12). 재접속이 이전 연결의 종료보다 먼저 올 수 있으므로 최신 연결만 신뢰한다. 소비해야 다음 frame을 읽는 구조에서는 멈췄다 깨어난 프로세스에게 모든 peer가 동시에 침묵한 것처럼 보이므로 그 pass의 수신 event를 먼저 소비한 뒤 판정한다([Orleans](https://github.com/dotnet/docs/blob/main/docs/orleans/implementation/cluster-management.md)). 만료가 되돌릴 수 없는 fail-stop이면 짧은 기한이 디스크 정지 같은 정상 지연도 장애로 바꾸므로 결정자에게 드러내고 기존 요청 기한과의 관계를 적는다.
+- [ ] 서비스 레지스트리 항목은 각 회원이 자기 키의 TTL을 스스로 갱신하는 임대로 만료시키고, 다른 회원이 health probe 실패로 지우지 않는다. 모든 회원이 서로를 probe해 지우면 비용이 회원 수의 제곱으로 늘고, 일부 경로만 끊긴 부분 단절에서 정상 회원끼리 지우고 다시 등록하기를 반복한다. Redis hash 하나에 모든 회원을 두면 7.4.0 전에는 필드 단위 TTL(`HEXPIRE`)이 없어 모두가 key TTL을 갱신하므로 죽은 회원이 만료되지 않는다([`hexpire.json`](https://github.com/redis/redis/blob/unstable/src/commands/hexpire.json), 확인 2026-12-10). 7.4 미만(호환 서비스는 지원 버전을 확인)에서는 회원마다 key를 두고 `SET ... EX`로 갱신하거나, sorted set 점수에 갱신 시각을 넣고 오래된 항목을 `ZREMRANGEBYSCORE`로 지운다.
 
 ## 프로세스 인스턴스와 보호된 이전
 - [ ] 종료 대상(테스트 harness·이전 도구가 띄운 프로세스)은 재사용 가능한 PID가 아니라 프로세스 인스턴스에 결박한다. PID·시작 시각을 확인한 뒤 별도 `kill`을 호출해도 검사와 신호 사이의 재사용 경합이 남는다. Linux [pidfd 신호](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html)는 확보한 인스턴스를 가리키며 회수된 뒤에는 `ESRCH`로 실패한다(확인 2026-10-15).

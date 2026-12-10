@@ -1,9 +1,9 @@
 ---
 type: Checklist
 title: 게임 클라이언트 기능/성능 체크리스트
-description: 게임 클라이언트의 정상 종료 로그아웃, 수신 처리율과 Unreal Engine 모바일의 게임 스레드 정지 조건, Unity Android 의존성 관리자(EDM4U→Unity EDM)·Unity IAP 5.4.4 에디터 오류·Unity 빌드 자동화(모듈 설치 CLI·BuildReport 수명·저장 대화상자)·비활성 컴포넌트의 애니메이션 이벤트 수신의 버전 특정 계약.
-tags: [game, client, networking, checklist, unity, unreal, ios, android, edm4u, unity-edm, unity-iap, unity-build]
-timestamp: 2026-11-23T00:00:00Z
+description: 게임 클라이언트의 정상 종료 로그아웃·수신 처리율·모바일 게임 스레드 정지 조건과, Unity의 Android 의존성 관리자·IAP·빌드 자동화·애니메이션 이벤트·시간 API·Best HTTP·Socket.IO·gRPC·도메인 리로드·로그 수신의 버전 특정 계약을 다룹니다.
+tags: [game, client, networking, checklist, unity, unreal, ios, android, edm4u, unity-edm, unity-iap, unity-build, time, besthttp, socketio, grpc]
+timestamp: 2026-12-10T00:00:00Z
 ---
 
 # 게임 클라이언트 기능/성능 체크리스트
@@ -38,3 +38,12 @@ timestamp: 2026-11-23T00:00:00Z
 ## Unity 애니메이션 이벤트
 
 - [ ] 애니메이션 이벤트는 같은 GameObject의 비활성(`enabled = false`) MonoBehaviour에도 전달된다. 원격 플레이어처럼 로컬 컨트롤러를 끄는 개체에서, `Start`에서 참조를 잡는 컨트롤러(예: StarterAssets `ThirdPersonController`의 `OnFootstep`)를 `Start`가 돌기 전에 끄면 발소리 이벤트마다 `NullReferenceException`이 난다. 다른 컴포넌트의 `Update`에서 끄는 방식은 그 컨트롤러의 `Start`보다 먼저 실행될 수 있다(2022.3.62f3 실측). 스폰 콜백(`OnStartClient` 등)에서 컨트롤러를 제거하고, 수신자가 없다는 오류가 나지 않도록 이벤트 함수는 다른 컴포넌트에 둔다.
+
+## Unity 시간·네트워크 라이브러리
+
+- [ ] 네트워크 시각·RTT·요청 timeout은 `Time.time`·`Time.deltaTime` 누적으로 재지 않는다. 두 값은 `Time.timeScale`을 따르고 한 프레임 증가량이 `Time.maximumDeltaTime`에서 잘리므로 일시정지·프레임 멈춤 뒤 실제 경과보다 짧다. `Time.realtimeSinceStartupAsDouble`이나 `Stopwatch`를 쓴다. Mirror 40.0.9의 핑 주기·NetworkTransform 보간과 Smooth Sync 3.34의 owner 시각이 이 값을 써서 일시정지 중에는 핑과 보간이 멈춘다([maximumDeltaTime](https://docs.unity3d.com/ScriptReference/Time-maximumDeltaTime.html), 확인 2026-12-10).
+- [ ] Best HTTP 2.x(2.2.2 소스 확인)의 `HTTPRequest.Timeout`(기본 60초)은 유휴 시간이 아니라 처리 시작부터 완료까지의 전체 시간이라 느린 회선의 큰 다운로드는 받는 중에도 `TimedOut`으로 끝나고, `UploadStream`·streaming 요청에는 이 timeout이 걸리지 않는다. GET은 기본 `MaxRetries`가 1이라 응답을 받지 못하면 요청을 자동으로 한 번 더 보내므로 부작용이 있는 GET은 두 번 실행될 수 있다. 콜백이 돌아오면 라이브러리가 요청을 `Dispose`하고 `UploadStream`도 닫으므로(`DisposeUploadStream` 기본 true) 콜백 안에서 같은 요청을 다시 보내지 않는다. 캐시 가능한 GET이 실패해도 유효한 캐시 항목이 있으면 캐시 내용으로 성공 처리될 수 있다. timeout은 [개발 방향](/direction.md)대로 정지 감지 기준으로 다시 정한다.
+- [ ] Socket.IO 클라이언트는 연결이 끊긴 동안 보낸 emit을 버퍼에 쌓았다가 재접속하면 한꺼번에 보낸다(공식 v4 클라이언트, Best HTTP 2.2.2의 v2 구현 모두). 재접속 시도가 기본으로 무한이라, 서버가 세션을 잃은 뒤에도 끊기기 전의 게임 행동이 새 세션으로 전달된다. 상태를 바꾸는 emit은 연결 상태를 확인한 뒤 보내거나 휘발성 전송(`volatile`)으로 보내고, 재접속 뒤에는 [복구·전달 의미론](/game/network-delivery.md)대로 세대를 다시 결속한다([Offline behavior](https://socket.io/docs/v4/client-offline-behavior/), 확인 2026-12-10).
+- [ ] Unity에서 gRPC 클라이언트는 Grpc.Core(C-core 구현, v1.46.x 유지보수 브랜치에서 치명·보안 수정만 받는 2.46.x, NuGet 최신 2.46.6)가 아니라 grpc-dotnet(`Grpc.Net.Client`)과 YetAnotherHttpHandler로 만든다. Unity의 HttpClient가 HTTP/2를 지원하지 않기 때문이다. YetAnotherHttpHandler는 Unity 2021.3 이상이 필요하고 WebGL·32비트(x86)를 지원하지 않으며, HTTP 프록시와 OS 내장 인증서 검증은 아직 지원하지 않는다([grpc C# README](https://github.com/grpc/grpc/blob/master/src/csharp/README.md), [YetAnotherHttpHandler](https://github.com/Cysharp/YetAnotherHttpHandler), 확인 2026-12-10).
+- [ ] 도메인 리로드를 끄고 Play 모드에 들어가면 정적 필드와 정적 이벤트 핸들러가 이전 실행의 값을 유지한다. 싱글턴의 '파괴됨' 플래그, 이벤트 버스 구독자, 정적 풀이 남아 다음 실행에서 `Instance`가 null을 돌려주거나 파괴된 객체를 호출하므로 Play 모드 진입 때 정적 상태를 초기화한다. Unity 6.7 매뉴얼은 `[OnEnteringPlayMode]`와 코드 생성 기반 `[AutoStaticsCleanup]` 특성을 안내하고, 이 특성이 없는 버전은 `[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]` 정적 메서드에서 초기화한다([Domain Reloading](https://docs.unity3d.com/Manual/domain-reloading.html), 확인 2026-12-10).
+- [ ] `Application.logMessageReceived`는 메인 스레드에서 남긴 로그만 받는다. 네트워크·작업 스레드의 로그까지 보여야 하는 게임 내 콘솔은 `logMessageReceivedThreaded`로 받아 스레드 안전한 큐에 넣고 메인 스레드에서 그리며, 보관 개수에 상한을 둔다([logMessageReceived](https://docs.unity3d.com/ScriptReference/Application-logMessageReceived.html), 확인 2026-12-10).

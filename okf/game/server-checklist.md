@@ -1,9 +1,9 @@
 ---
 type: Checklist
 title: 게임 서버 기능/성능 체크리스트
-description: 게임 서버의 Gateway/로직 소유 단위 분리(선택한 구조의 설계 기준), 용량·AOI·복제 측정 기준. 공통 서버 운영·영속화·보안은 별도 정본에 연결한다.
+description: 게임 서버의 Gateway/로직 소유 단위 분리(선택한 구조의 설계 기준), 용량·AOI·복제 측정 기준, 매치메이커(Open Match) 채택 조건. 공통 서버 운영·영속화·보안은 별도 정본에 연결한다.
 tags: [game, server, performance, networking, checklist, gateway, single-writer]
-timestamp: 2026-11-13T00:00:00Z
+timestamp: 2026-12-10T00:00:00Z
 ---
 
 # 게임 서버 기능/성능 체크리스트
@@ -27,6 +27,10 @@ timestamp: 2026-11-13T00:00:00Z
 
 - [ ] 수용 인원은 종단 지연과 전체 loop 포화로 판정하며 snapshot 수신 신선도나 tick 시간·DB commit 지연만으로 판정하지 않는다(예: snapshot은 100ms 안에 도착해도 입력 처리 경계(ack)는 로직 스레드 CPU 포화로 수 초 밀릴 수 있다). 세션별 미확인 입력 수(또는 입력→처리 지연)·RTT·로직 스레드 CPU·loop 구간별 시간을 최악 밀집 장면에서 재고, 포화 구간은 비용 양상이 다른 하위 구간(예: 세션 순회와 snapshot 생성)으로 나눠 계측한 뒤 개선한다. 외부 연결 상한은 World 수 × 정원 + 인증·재접속·전환 여유에서 도출한다(World 하나의 정원과 같으면 그 World가 가득 찼을 때 다른 지역 접속까지 막힌다).
 - [ ] AOI는 후보(성능)·인가(보안)·우선순위(상한)·관측(시험)을 구분한다. 공유 후보 목록은 최종 인가 목록이 아니다. 격자 AOI는 이탈 반경을 진입 반경보다 크게 두되(히스테리시스) 후보를 3×3 검사 결과에서만 다시 만들면 그 효과가 사라지고, 관찰 관계는 양방향으로 갱신하며(이동한 개체를 "보는 쪽"만 계산하면 새로 보게 될 정지 NPC가 늦게 나타난다), 관찰 집합을 거치지 않는 전역 broadcast는 공개 범위를 우회하므로 spawn 상태에 포함한다. 복제 개수 상한의 초과 후보는 게임 요구로 우선순위를 정하고(거리순만 쓰면 밀집 사냥터에서 근처 플레이어·파티원이 사라진다), 누락 시험은 관찰자 snapshot이 상한까지 찼는지 함께 기록해 설계상 밀려난 경우와 복제 결함을 구분한다([Unreal Replication Graph](https://dev.epicgames.com/documentation/en-us/unreal-engine/replication-graph-in-unreal-engine)).
+
+## 매치메이킹
+
+- [ ] Open Match v1은 v1.8.1(2023-12-13) 뒤 릴리스가 없고 마지막 커밋이 2024-07-10이며, 후속 open-match2는 릴리스 없는 preview다(GitHub 확인 2026-12-10). 채택하면 game server가 `AcknowledgeBackfill`을 backfill 생성 뒤와 직전 호출 뒤 각각 `backfillTTL`(`pendingReleaseTimeout`의 80%) 안에 필요 없어질 때까지 계속 불러야 하고, 멈추면 backfill이 만료돼 새로 만들고 ID를 game server에 다시 전달해야 한다([Backfill 가이드](https://open-match.dev/site/docs/guides/backfill/)).
 
 ## 근거와 적용 한계
 
