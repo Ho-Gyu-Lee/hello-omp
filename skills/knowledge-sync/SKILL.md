@@ -23,7 +23,7 @@ description: hello-omp 설정 레포의 원격 변경(공유 지식·OMP 설정�
 
 ## 0. 준비
 
-1. `W`를 만듭니다.
+1. `W`를 만듭니다. 4자리 hex는 bash에서 `printf '%04x' $((RANDOM % 65536))`, Bun에서 `crypto.randomUUID().slice(0, 4)`로 만들고, 값이 4자리 hex인지 확인한 뒤 경로를 만듭니다. Windows의 OMP bash 도구에는 `/dev/urandom`이 없어 `od … /dev/urandom` 같은 생성은 빈 값을 돌려 접미사 없는 경로를 만듭니다.
 2. `C/skills/knowledge-sync/scripts/sync-check.ts`를 `W/sync-check.ts`로 복사합니다. 이후 검사는 모두 `bun W/sync-check.ts …`로 실행합니다. setup이 실행 도중 스킬을 새 버전으로 바꿔도 같은 버전으로 전후를 비교하기 위해서입니다. 다음 실행이 읽는 적용 완료 기록만은 예외로, 7단계 항목 5에서 setup이 배포한 검사기로 씁니다.
 
 ## 1. 사전 점검 (아무것도 바꾸지 않음)
