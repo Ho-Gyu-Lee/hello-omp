@@ -1,7 +1,7 @@
 ---
 type: Checklist
 title: 런타임 진단·측정 범위·출하 진단
-description: 측정·검증이 증명하는 범위와 로그 수집·조회(Fluent Bit·CloudWatch Logs·OpenObserve·RDS 확장 모니터링), 쿠버네티스·Docker 관측, 연결 종료·Windows 덤프, 교체 allocator의 할당 도메인, 하이브리드 GPU의 프로세스별 어댑터 확인에서 확인된 함정으로, 운영 로그·지표로 원인을 진단하거나 측정으로 결론을 내기 전에 읽습니다.
+description: 측정·검증이 증명하는 범위와 로그 수집·조회(Fluent Bit·CloudWatch Logs·OpenObserve·RDS 확장 모니터링), 쿠버네티스·Docker 관측, 연결 종료·Windows 덤프, 교체 allocator의 할당 도메인, 하이브리드 GPU의 프로세스별 어댑터·VRAM 확인에서 확인된 함정으로, 운영 로그·지표로 원인을 진단하거나 측정으로 결론을 내기 전에 읽습니다.
 tags: [development, diagnostics, memory, logging, crash, native-library, cost, cloudwatch, kubernetes, docker]
 timestamp: 2026-12-06T00:00:00Z
 ---
@@ -18,6 +18,7 @@ timestamp: 2026-12-06T00:00:00Z
   - 하이브리드 GPU 노트북에서 작업이 어느 GPU에서 도는지는 추측하지 않고 프로세스별로 측정합니다. Windows `\GPU Engine(*)\Utilization Percentage` 카운터 인스턴스 이름(`pid_<pid>_luid_<luid>_…_engtype_<엔진>`)으로 프로세스와 어댑터를 잇고, 어댑터는 엔진 구성으로 구별합니다(NVIDIA는 `ofa`·`jpeg_decode`, AMD는 `compute 0/1`·`high priority compute`). 실측(Windows 11, RTX 5070 Laptop과 Radeon 610M, 2026-12-06)에서 결과는 이랬습니다.
     - Chrome의 WebGL은 `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`에 `GpuPreference=2;`가 없으면 Radeon을 썼습니다(3D 엔진 93.8%). 설정 뒤 새로 띄운 Chrome은 ANGLE 렌더러가 RTX로 바뀌었고, 이미 떠 있던 GPU 프로세스는 그대로였습니다.
     - Blender 5.3 백그라운드 렌더는 Vulkan 백엔드로 RTX를 골랐고(`gpu.platform.renderer_get()`), CUDA 작업은 항상 NVIDIA를 씁니다.
+    - 프로세스별 VRAM은 `nvidia-smi --query-compute-apps`로 재지 않습니다. WDDM 드라이버(노트북 GPU는 TCC 불가)에서는 `used_memory`가 모든 프로세스에서 `[N/A]`이고, Chrome 같은 데스크톱 앱도 목록에 나옵니다. 대신 `\GPU Process Memory(*)\Dedicated Usage` 카운터(인스턴스 `pid_<pid>_luid_<luid>_phys_0`)로 잽니다. GPU 전체 사용량은 `nvidia-smi --query-gpu=memory.used`로 잽니다(Windows 11, RTX 5070 Laptop, 2026-12-11 실측).
 
 ## 정적 라이브러리의 할당/해제 도메인
 
