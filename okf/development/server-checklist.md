@@ -1,9 +1,9 @@
 ---
 type: Checklist
 title: 서버 프로토콜·메모리·큐 운영 기준
-description: 비동기 완료와 연결별 입력의 처리 순서, 공유 상수·메시지 ID·codec 경계, 큐 소비 장벽의 처리율 상한, 공유 고정 풀 예약의 기본값 재도출, Mirror·Asio·OpenSSL·RabbitMQ·Poco·cpp-httplib·redis-plus-plus의 버전별 함정과 Go 서버 의존성(Fiber·go-grpc-middleware·client-go) 갱신의 동작 차이를 다룹니다.
+description: 비동기 완료와 연결별 입력의 처리 순서, 공유 상수·메시지 ID·codec 경계, 큐 소비 장벽의 처리율 상한, 공유 고정 풀 예약의 기본값 재도출, Mirror·Asio·OpenSSL(vcpkg 포트 계열 포함)·RabbitMQ·Poco·cpp-httplib·redis-plus-plus의 버전별 함정과 Go 서버 의존성(Fiber·go-grpc-middleware·client-go) 갱신의 동작 차이를 다룹니다.
 tags: [development, server, concurrency, memory, codec, queue]
-timestamp: 2026-12-10T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
 # 서버 프로토콜·메모리·큐 운영 기준
@@ -35,6 +35,8 @@ timestamp: 2026-12-10T00:00:00Z
 - [ ] Poco 풀의 대여·반납 계약(1.11.1 소스 확인, 2026-12-10): `ObjectPool::borrowObject()`의 기본 timeout은 0이라 상한에 닿으면 기다리지 않고 null을 돌려주고, factory의 `activateObject`·`deactivateObject`는 풀 mutex를 쥔 채 불리므로 여기서 재접속·PING 같은 네트워크 왕복을 하면 모든 대여가 직렬화된다. 기본 factory는 반납 때 상태를 되돌리지 않으므로 연결 단위 상태(Redis `SELECT`·`AUTH`, MySQL 세션 변수·트랜잭션)는 대여마다 조건 없이 설정하거나 `deactivateObject`에서 되돌린다. `if (db != 0) SELECT`처럼 기본값이면 생략하는 설정은 다른 DB를 고른 채 반납된 연결로 엉뚱한 DB를 읽고 쓴다. 1.11.1의 Redis `PooledConnection`은 빌리지 못한 null도 반납하고 `validateObject`가 늘 true라 끊긴 연결이 풀에 남는다(main은 `isConnected()` 검사와 null 반납 생략을 더함, [1.11.1](https://github.com/pocoproject/poco/blob/poco-1.11.1-release/Redis/include/Poco/Redis/PoolableConnectionFactory.h)·[main](https://github.com/pocoproject/poco/blob/main/Redis/include/Poco/Redis/PoolableConnectionFactory.h)). `Data::SessionPool`은 고갈되면 기다리지 않고 `SessionPoolExhaustedException`을 던지고, MySQL 커넥터의 `SessionImpl::reset()`은 연결 문자열에 `reset=true`가 있을 때만 `mysql_reset_connection`을 부른다(기본 false, [SessionImpl.cpp](https://github.com/pocoproject/poco/blob/poco-1.11.1-release/Data/MySQL/src/SessionImpl.cpp)).
 - [ ] Poco `Timer`는 실행 내내 전역 기본 스레드 풀(`ThreadPool::defaultPool()`, 최대 16개를 넘으면 `NoThreadAvailableException`)의 스레드 하나를 점유하고, 콜백 안에서 `stop()`을 부르면 교착하므로 `restart(0)`을 쓴다. `ThreadPool` 생성자는 `minCapacity`개 OS 스레드를 바로 만들어 시작하므로 세션마다 `ThreadPool`·`Timer`를 두면 접속 수만큼 OS 스레드가 생긴다(1.11.1 `Timer.h`·`ThreadPool.cpp`, 확인 2026-12-10).
 - [ ] cpp-httplib `Client`(v0.70.0 확인)는 요청 하나의 송신부터 응답 수신까지 인스턴스의 `request_mutex_`를 쥐어 같은 인스턴스의 요청을 직렬로 처리하고, `keep_alive_` 기본값이 false라 요청마다 TCP·TLS 연결을 새로 맺는다([httplib.h](https://github.com/yhirose/cpp-httplib/blob/master/httplib.h), 확인 2026-12-10). 여러 스레드가 싱글턴 인스턴스 하나로 외부 API를 동기 호출하면 처리량이 '1 ÷ 요청 왕복 시간'에 묶이고, 기다리는 I/O 스레드에 붙은 세션의 수신이 모두 멈춘다. I/O·로직 스레드에서 동기 호출하지 않고, 호출 작업자마다 인스턴스를 두며 `set_keep_alive(true)`를 명시한다.
+- [ ] cpp-httplib `Server`(0.62.0부터, 0.70.0 소스 확인)는 요청 줄과 헤더 전체를 `set_read_timeout` 기한 하나 안에 받아야 하지만, 본문은 읽기 한 번마다 그 시간 제한을 새로 주고 요청 전체의 기한이 없다. 일반 handler의 본문은 경로가 맞고 pre-request handler가 통과시킨 뒤 handler 호출 전에 모두 읽으므로, handler 안에서 하는 인증 판정은 본문을 조금씩 보내는 연결이 작업 스레드를 붙잡는 것을 막지 못한다. 본문을 읽기 전에 거절할 요청은 `set_pre_request_handler`에서 판정한다([v0.62.0 릴리스 노트](https://github.com/yhirose/cpp-httplib/releases/tag/v0.62.0), 확인 2026-12-12).
+- [ ] vcpkg 레지스트리의 `openssl` 포트는 2026-12-02(`d7174ea7c`)부터 3.6.5에서 LTS 3.5 계열(3.5.10)로 돌아갔다. 3.6은 2026-11-01에 EOL이 되어 보안 수정이 없고, 4.x는 여러 하위 포트를 깨뜨려 vcpkg가 채택하지 않았다. baseline을 올리면 버전 번호가 내려가 보이지만 지원 계열로 옮기는 것이므로 `overrides`로 3.6을 고정하지 않는다. 4.x를 overlay로 올리려면 함께 링크하는 포트(Asio·cpp-httplib·MariaDB Connector/C·nats.c 등)의 4.x 지원을 먼저 확인한다(3.5 지원은 2030-04-08까지, [vcpkg #54897](https://github.com/microsoft/vcpkg/pull/54897)·[OpenSSL EOL 공지](https://openssl-library.org/post/2026-11-01-eol34-36/), 확인 2026-12-12).
 - [ ] redis-plus-plus `Subscriber`는 `ReplyError`·`TimeoutError` 밖의 예외를 한 번 던지면 다시 쓸 수 없어 버리고 새로 만들어야 한다. 같은 객체로 `consume()`을 반복하면 연결이 한 번 끊긴 뒤 서버 사이 구독이 영구히 멈추고 오류 로그만 쌓인다([README](https://github.com/sewenew/redis-plus-plus/blob/master/README.md), 확인 2026-12-10).
 
 ## Go 서버 의존성 갱신

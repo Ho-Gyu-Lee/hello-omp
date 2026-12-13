@@ -18,7 +18,7 @@
 * [게임 아트 디렉션 — 프로젝트 아트 규칙과 화면 일관성](/game/art-direction.md) - 게임 아트의 양산·반입 전에 콘셉트·시제품이나 핵심 구매 팩으로 확정하는 프로젝트 아트 규칙(아트 바이블)의 항목·위치·결정 방식과, 구매·생성·외주 에셋을 그 규칙과 실제 게임 캡처의 가독성·일관성으로 판정하는 사용자 기본값으로, 게임 아트·에셋 작업 전에 읽는다.
 
 ## Godot 엔진
-* [Godot와 C++ 게임 개발](/game/godot-cpp.md) - Godot·godot-cpp 버전 핀과 출처 간 차이, 임의 업그레이드 금지, 4.5~4.7 동작 변경의 확인 경로, 하위 개념(시뮬레이션 코어·빌드·수명·UI·에셋) 안내입니다.
+* [Godot와 C++ 게임 개발](/game/godot-cpp.md) - Godot·godot-cpp 버전 핀과 출처 간 차이, 임의 업그레이드 금지, 4.5~4.8 동작 변경의 확인 경로, 하위 개념(시뮬레이션 코어·빌드·수명·UI·에셋) 안내입니다.
 * [Godot C++ 성능 중심 시뮬레이션 코어](/game/godot-simulation.md) - C++ 코어와 Godot 연결부의 경계, 통합 기본값과 병목별 대안, 물리 backend와 C++ 로직의 구분, 서버 이관 범위, 4.7.2 threaded load·ResourceLoader 캐시·atlas 재import·Jolt·Web export의 버전 특정 계약입니다.
 * [godot-cpp 빌드·등록·디버깅·export와 실행 검증](/game/godot-build.md) - godot-cpp v10 핀의 빌드 옵션·manifest 매칭·hot reload, 시그널 반환값과 동기 콜백 재진입, macOS export, 프로젝트 설정·vendor 바이트, headless 검증 차이와 Windows 콘솔 래퍼 실행의 자원 측정 대상을 정리합니다.
 * [Godot C++ Scene·물리·Resource 수명과 경계](/game/godot-runtime.md) - Godot 객체 소유권, 스레드 경계, 에디터 복제 flags·Resource 깊은 복제 범위·트리 밖 좌표 캐시·text Resource 숫자 정밀도·JSON 값의 컨테이너 비교·직렬화 크기의 버전 특정 계약입니다.

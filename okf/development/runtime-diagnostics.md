@@ -15,6 +15,7 @@ timestamp: 2026-12-06T00:00:00Z
   - 일정 깊이 FIFO `std::deque`도 블록 경계에서 할당·반납을 반복하므로 무할당은 실제 STL/allocator로 계측해 판정합니다([deque](https://en.cppreference.com/w/cpp/container/deque)).
   - 합성 점검(canary)은 증명하는 구간(예: 같은 호스트의 게시 포트 → 프록시 → 서비스 TLS)과 증명하지 않는 구간(공용 DNS·WAN·인증·업무 라우팅)을 적습니다.
   - RSS가 그대로라는 관측이나 제한된 무할당 결과를 단편화 없음·전체 프로세스 무할당·운영 CCU 보장으로 바꾸지 않습니다. 계측이 대상을 교란한 사례는 [RTT 계측](/development/network.md#rtt-계측과-관찰-사례)의 화면 캡처 항목입니다.
+  - 시험 러너의 프레임 시간이 크게 늘면 제품 회귀로 판정하기 전에 러너가 매 프레임 하는 일부터 봅니다. Godot 4.8 GDScript 러너가 매 프레임 `load()`로 지역 `.tscn`을 불렀더니, 제품이 캐시를 쓰지 않고 읽은(`CACHE_MODE_IGNORE`) 장면이라 매번 파일을 다시 읽고 해석해 프레임이 1.17초가 됐습니다(관찰 2026-12-13). 게임 HUD의 FPS·Ping도 함께 망가지므로 화면 수치는 근거가 되지 못했고, 메인 스레드 표본 추출(엔진 프레임 아래 `fread`가 43%)과 경로를 한 번만 구한 재측정(6.9ms)으로 판정했습니다.
   - 하이브리드 GPU 노트북에서 작업이 어느 GPU에서 도는지는 추측하지 않고 프로세스별로 측정합니다. Windows `\GPU Engine(*)\Utilization Percentage` 카운터 인스턴스 이름(`pid_<pid>_luid_<luid>_…_engtype_<엔진>`)으로 프로세스와 어댑터를 잇고, 어댑터는 엔진 구성으로 구별합니다(NVIDIA는 `ofa`·`jpeg_decode`, AMD는 `compute 0/1`·`high priority compute`). 실측(Windows 11, RTX 5070 Laptop과 Radeon 610M, 2026-12-06)에서 결과는 이랬습니다.
     - Chrome의 WebGL은 `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`에 `GpuPreference=2;`가 없으면 Radeon을 썼습니다(3D 엔진 93.8%). 설정 뒤 새로 띄운 Chrome은 ANGLE 렌더러가 RTX로 바뀌었고, 이미 떠 있던 GPU 프로세스는 그대로였습니다.
     - Blender 5.3 백그라운드 렌더는 Vulkan 백엔드로 RTX를 골랐고(`gpu.platform.renderer_get()`), CUDA 작업은 항상 NVIDIA를 씁니다.
