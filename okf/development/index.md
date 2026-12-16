@@ -19,7 +19,7 @@
 * [수치 결정성과 충돌 판정 계약](/development/numerics-spatial.md) - 서버·클라이언트 비트 일치 계산의 libm·FMA·툴체인 조건과 golden test, Box2D 센서의 CCD 미지원, 동일성 비교 경로의 표현·decode 통일과 경계 위 값 생성 금지 원리를 다룹니다.
 * [렌더링·애니메이션 표현 계약](/development/rendering-animation.md) - 렌더링·애니메이션 결과를 실제 데이터와 최종 표시로 판정하는 원리와 스프라이트 시트·방향 행·루프 이음 기준, sharp GIF·Blender 층 스프라이트 렌더·Blender FBX 가져오기·Unity 에디터 오프라인 렌더·D3D12 장치 제거의 확인된 함정을 다루며, 스프라이트·애니메이션 에셋을 만들거나 표시 결과를 검증할 때 읽습니다.
 * [상태 기계·탐색의 수명과 작업 예산](/development/ai-navigation.md) - 상태 실행 세대, 반복 재계획이 진행을 되감지 않는 조건, 탐색 실패와 불가능성·충돌 요구의 구분, 부분 경로·예산 고갈과 목표 완료의 구분을 다룹니다.
-* [에셋의 AI 사용 권리와 검수·조립 원리](/development/assets-editor.md) - Unity Asset Store 에셋의 AI/ML 사용 제한과 취득 채널별 권리 확인, 구매·생성 에셋 검수·조립·화풍 대조에서 최종 결과와 측정 타당성으로 판단하는 원리를 다룹니다.
+* [에셋의 AI 사용 권리와 검수·조립 원리](/development/assets-editor.md) - 구매 에셋·외부 화면을 권리 때문에 막지 않는 사용자 방향과 출하 판정에 쓰는 권리 사실(Unity Asset Store AI 조항 등), 구매·생성 에셋 검수·조립·화풍 대조에서 최종 결과와 측정 타당성으로 판단하는 원리를 다룹니다.
 * [AI 에셋 생성의 실패한 생산 경로와 모델 라이선스·로컬 런타임 사실](/development/ai-asset-generation.md) - AI 게임 에셋 생성에서 품질 판정을 통과하지 못한 경로와 결과와 무관하게 확인된 사실(GPT Image·VARCO 3D·PixelLab·TRELLIS.2·Direct3D V3·Hi3D·Pixal3D·FLUX.2 klein 부위 분리 LoRA 조건, 원화 투영 텍스처 함정, 모델·동작 데이터 라이선스, Apple Silicon mflux·Ollama, LoRA·VLM 채점)을 다루며 AI 에셋 경로를 제안·계획하기 전에 읽습니다.
 
 ## 플랫폼 배포
