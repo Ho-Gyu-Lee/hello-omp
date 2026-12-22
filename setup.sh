@@ -64,9 +64,9 @@ then
     exit 1
 fi
 
-if ! omp config get task.perCallModel >/dev/null
+if ! omp config get task.capEffortAtParent >/dev/null
 then
-    echo "ERROR: omp 18.14.2 or newer is required (task.perCallModel setting missing)" >&2
+    echo "ERROR: omp 19.8.7 or newer is required (task.capEffortAtParent setting missing)" >&2
     exit 1
 fi
 
@@ -96,7 +96,7 @@ echo "omp config dir: ${configDir}"
 echo "[1/8] applying model settings..."
 ApplySettingsFile "${sScriptDir}/config/settings.conf"
 
-echo "[2/8] deploying global/advisor rules (AGENTS.md, RULES.md, WATCHDOG.md, PERSONALITY.md, TITLE_SYSTEM.md, ttsr/*.md)..."
+echo "[2/8] deploying global/advisor rules (AGENTS.md, RULES.md, WATCHDOG.md, PERSONALITY.md, TITLE_SYSTEM.md, ttsr/*.md, model-instructions/*.md)..."
 if [ -f "${configDir}/AGENTS.md" ] && [ ! -f "${configDir}/AGENTS.md.bak" ]
 then
     cp "${configDir}/AGENTS.md" "${configDir}/AGENTS.md.bak"
@@ -142,6 +142,25 @@ do
 done
 
 echo "  deployed ${count} TTSR rule(s)"
+
+count=0
+for modelInstruction in "${sScriptDir}/model-instructions/"*.md
+do
+    if [ ! -f "$modelInstruction" ]
+    then
+        continue
+    fi
+
+    if [ "$count" -eq 0 ]
+    then
+        mkdir -p "${configDir}/model-instructions"
+    fi
+
+    cp "$modelInstruction" "${configDir}/model-instructions/$(basename "$modelInstruction")"
+    count=$((count + 1))
+done
+
+echo "  deployed ${count} per-model instruction file(s)"
 
 echo "[3/8] validating and deploying OKF bundle..."
 if ! bun "${sScriptDir}/scripts/validate-okf.ts" "${sScriptDir}/okf"

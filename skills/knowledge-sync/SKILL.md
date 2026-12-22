@@ -148,7 +148,7 @@ description: hello-omp 설정 레포의 원격 변경(공유 지식·OMP 설정�
   - 원격의 잘못된 값이 원인이면 원격에서 고친 뒤 다시 받도록 안내합니다. 로컬에서 값을 임의로 고치지 않습니다.
   - 로컬 원인(복원한 미커밋 concept의 유효성 오류, Windows 파일 잠금 등)이면 원인을 고친 뒤 같은 실행에서 setup을 새 로그(`W/setup-2.log` 등)로 다시 실행하고 7단계로 갑니다.
   - setup이 끝나지 않아도 7단계의 `verify`는 실행해 로컬 지식을 확인합니다. 적용을 마치지 못하면 완료 기록(`C/.knowledge-sync-applied.json`)을 갱신하지 않으므로, 다음 실행이 1단계 항목 6에서 setup을 다시 수행합니다.
-- **사전 점검에서 멈춘 경우:** setup의 사전 점검(`omp`·`bun` 확인, `task.perCallModel` 지원 확인(OMP 18.14.2 이상), 설정 폴더와 레포 루트 비교, `deploy-skills --check`, `deploy-okf --check`, `setup-lsp --check`)에서 멈췄으면 설정과 배포물은 바뀌지 않았습니다(설정 폴더가 없었다면 폴더만 만들어졌을 수 있습니다). `setup-lsp --check`가 멈췄으면 메시지의 파일을 보고합니다. 관리 표식이 없는 `C/.lsp.yml`은 사용자의 LSP 설정이므로 지우거나 옮기지 않고, 내용을 `C/lsp.json`으로 옮길지 사용자에게 묻습니다. `deploy-okf --check`가 멈춘 원인은 다음 넷 중 하나이며 메시지를 따르되, 어느 쪽을 남길지는 사용자에게 묻습니다.
+- **사전 점검에서 멈춘 경우:** setup의 사전 점검(`omp`·`bun` 확인, `task.capEffortAtParent` 지원 확인(OMP 19.8.7 이상), 설정 폴더와 레포 루트 비교, `deploy-skills --check`, `deploy-okf --check`, `setup-lsp --check`)에서 멈췄으면 설정과 배포물은 바뀌지 않았습니다(설정 폴더가 없었다면 폴더만 만들어졌을 수 있습니다). `setup-lsp --check`가 멈췄으면 메시지의 파일을 보고합니다. 관리 표식이 없는 `C/.lsp.yml`은 사용자의 LSP 설정이므로 지우거나 옮기지 않고, 내용을 `C/lsp.json`으로 옮길지 사용자에게 묻습니다. `deploy-okf --check`가 멈춘 원인은 다음 넷 중 하나이며 메시지를 따르되, 어느 쪽을 남길지는 사용자에게 묻습니다.
   - 로컬 지식 이전 충돌: 레포 사본과 설정 폴더 사본이 다른 경우입니다.
   - 로컬 지식 유효성 오류.
   - 이전 setup이 지운 흔적: 이 경우 메시지의 `--restore`를 제안합니다.

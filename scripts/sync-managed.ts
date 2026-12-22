@@ -10,6 +10,7 @@ const FILE_KINDS = [
     { kind: "agents", source: "agents", pattern: /\.md$/ },
     { kind: "commands", source: "commands", pattern: /\.md$/ },
     { kind: "rules", source: "ttsr", pattern: /\.md$/ },
+    { kind: "model-instructions", source: "model-instructions", pattern: /\.md$/ },
 ] as const;
 
 type FileKind = (typeof FILE_KINDS)[number]["kind"];
@@ -21,6 +22,7 @@ type ManagedRecord = {
     agents: Record<string, string>;
     commands: Record<string, string>;
     rules: Record<string, string>;
+    "model-instructions": Record<string, string>;
     skills: Record<string, string>;
 };
 
@@ -131,9 +133,15 @@ async function LoadRecord(path: string): Promise<ManagedRecord | null>
         throw new Error(`cannot read ${path} (${error instanceof Error ? error.message : String(error)}); ${recovery}`);
     }
 
-    if (record !== null && typeof record === "object" && !Array.isArray(record) && !("rules" in record))
+    if (record !== null && typeof record === "object" && !Array.isArray(record))
     {
-        record.rules = {};
+        for (const kind of ["rules", "model-instructions"])
+        {
+            if (!(kind in record))
+            {
+                record[kind] = {};
+            }
+        }
     }
 
     if (["settings", ...FILE_KINDS.map(item => item.kind), "skills"].some(kind => typeof record[kind] !== "object" || record[kind] === null || Array.isArray(record[kind])))
@@ -166,7 +174,7 @@ try
     const recordPath = join(configDir, RECORD_NAME);
     const previous = await LoadRecord(recordPath);
     const settings = await ReadSettings(join(repoRoot, "config", "settings.conf"));
-    const current: ManagedRecord = { version: FORMAT_VERSION, settings: Object.fromEntries(settings), extensions: {}, agents: {}, commands: {}, rules: {}, skills: {} };
+    const current: ManagedRecord = { version: FORMAT_VERSION, settings: Object.fromEntries(settings), extensions: {}, agents: {}, commands: {}, rules: {}, "model-instructions": {}, skills: {} };
     const retireRoot = join(configDir, `.managed-retired-${new Date().toISOString().replace(/[:.]/g, "-")}`);
     const applied = JSON.parse(RunOmp(ompPath, ["config", "list", "--json"])) as Record<string, { value: unknown }>;
     const warnings: string[] = [];

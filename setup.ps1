@@ -72,10 +72,10 @@ if (-not (Get-Command bun -ErrorAction SilentlyContinue))
     exit 1
 }
 
-& omp config get task.perCallModel | Out-Null
+& omp config get task.capEffortAtParent | Out-Null
 if ($LASTEXITCODE -ne 0)
 {
-    Write-Error "omp 18.14.2 or newer is required (task.perCallModel setting missing)"
+    Write-Error "omp 19.8.7 or newer is required (task.capEffortAtParent setting missing)"
     exit 1
 }
 
@@ -124,7 +124,7 @@ Write-Host "omp config dir: $configDir"
 Write-Host "[1/8] applying model settings..."
 Set-OmpSettings (Join-Path $scriptDir 'config\settings.conf')
 
-Write-Host "[2/8] deploying global/advisor rules (AGENTS.md, RULES.md, WATCHDOG.md, PERSONALITY.md, TITLE_SYSTEM.md, ttsr/*.md)..."
+Write-Host "[2/8] deploying global/advisor rules (AGENTS.md, RULES.md, WATCHDOG.md, PERSONALITY.md, TITLE_SYSTEM.md, ttsr/*.md, model-instructions/*.md)..."
 $agentsMd = Join-Path $configDir 'AGENTS.md'
 if ((Test-Path $agentsMd) -and -not (Test-Path "$agentsMd.bak"))
 {
@@ -173,6 +173,25 @@ if ($srcTtsr.Count -gt 0)
 }
 
 Write-Host "  deployed $($srcTtsr.Count) TTSR rule(s)"
+
+$modelInstructionsDir = Join-Path $scriptDir 'model-instructions'
+$srcModelInstructions = @()
+if (Test-Path -LiteralPath $modelInstructionsDir)
+{
+    $srcModelInstructions = @(Get-ChildItem -LiteralPath $modelInstructionsDir -File -Filter *.md)
+}
+
+if ($srcModelInstructions.Count -gt 0)
+{
+    $modelInstructionsDst = Join-Path $configDir 'model-instructions'
+    New-Item -ItemType Directory -Force $modelInstructionsDst | Out-Null
+    foreach ($modelInstruction in $srcModelInstructions)
+    {
+        Copy-Item -LiteralPath $modelInstruction.FullName -Destination (Join-Path $modelInstructionsDst $modelInstruction.Name) -Force
+    }
+}
+
+Write-Host "  deployed $($srcModelInstructions.Count) per-model instruction file(s)"
 
 Write-Host "[3/8] validating and deploying OKF bundle..."
 & bun (Join-Path $scriptDir 'scripts\validate-okf.ts') (Join-Path $scriptDir 'okf')
