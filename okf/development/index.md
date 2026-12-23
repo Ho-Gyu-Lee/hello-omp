@@ -15,7 +15,7 @@
 * [네트워크 전달·I/O·시간 계측](/development/network.md) - 송신 공정성·reliable 폐기·gRPC 재접속·Apple 연결 제약·macOS Go resolver, IOCP 완료·취소·소켓 종료 수명, 비동기 송신 버퍼(Poco)·asio·gRPC 스트림 송신 동시성·TLS handshake 마감, Unity TLS 읽기 예외, WSL 중계 지연과 RTT 계측을 다룹니다.
 
 ## UI·표현·탐색·자산
-* [UI 입력·표시 검증과 지역화](/development/ui-input.md) - 실제 창 입력 검사의 OS 포커스 충돌, 입력 소유·정리 범위와 최종 화면 검증 원리, 가변 높이 가상 리스트와 금칙어 필터의 정규화, 사용자 생성 텍스트 기계 번역의 원문 언어 지정(Google Cloud Translation Basic), Translation LLM의 v2 호출 조건과 용어집의 v3 전용 제약·크기 한도를 다룹니다.
+* [UI 입력·표시 검증과 지역화](/development/ui-input.md) - 실제 창 입력 검사의 OS 포커스 충돌, 입력 소유·정리 범위와 최종 화면 검증 원리, 가변 높이 가상 리스트, 비트맵 한글 웹폰트(Galmuri)의 WebKit 거절, 금칙어 필터의 정규화, 사용자 생성 텍스트 기계 번역의 원문 언어 지정(Google Cloud Translation Basic), Translation LLM의 v2 호출 조건과 용어집의 v3 전용 제약·크기 한도를 다룹니다.
 * [수치 결정성과 충돌 판정 계약](/development/numerics-spatial.md) - 서버·클라이언트 비트 일치 계산의 libm·FMA·툴체인 조건과 golden test, Box2D 센서의 CCD 미지원, 동일성 비교 경로의 표현·decode 통일과 경계 위 값 생성 금지 원리를 다룹니다.
 * [렌더링·애니메이션 표현 계약](/development/rendering-animation.md) - 렌더링·애니메이션 결과를 실제 데이터와 최종 표시로 판정하는 원리와 스프라이트 시트·방향 행·루프 이음 기준, sharp GIF·Blender 층 스프라이트 렌더·Blender FBX 가져오기와 glTF 동작 왕복·Unity 에디터 오프라인 렌더·D3D12 장치 제거의 확인된 함정을 다루며, 스프라이트·애니메이션 에셋을 만들거나 표시 결과를 검증할 때 읽습니다.
 * [상태 기계·탐색의 수명과 작업 예산](/development/ai-navigation.md) - 상태 실행 세대, 반복 재계획이 진행을 되감지 않는 조건, 탐색 실패와 불가능성·충돌 요구의 구분, 부분 경로·예산 고갈과 목표 완료의 구분을 다룹니다.

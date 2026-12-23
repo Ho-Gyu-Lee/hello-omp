@@ -3,7 +3,7 @@ type: Rule
 title: 네트워크 전달·I/O·시간 계측
 description: 송신 공정성·reliable 폐기·gRPC 재접속·Apple 연결 제약·macOS Go resolver, IOCP 완료·취소·소켓 종료 수명, 비동기 송신 버퍼(Poco)·asio·gRPC 스트림 송신 동시성·TLS handshake 마감, Unity TLS 읽기 예외, WSL 중계 지연과 RTT 계측을 다룹니다.
 tags: [development, networking, transport, rpc, fairness, iocp, winsock, rtt, wsl, dns, go, tls, unity, asio]
-timestamp: 2026-12-10T00:00:00Z
+timestamp: 2026-12-22T00:00:00Z
 ---
 
 # 네트워크 전달·I/O·시간 계측
@@ -16,6 +16,8 @@ timestamp: 2026-12-10T00:00:00Z
 - Mirror(고정 revision `c4f3739`)의 `NetworkConnection.Send`는 상한을 넘는 송신을 로그만 남기고 버립니다. 신뢰 stream에서 메시지가 조용히 빠지므로 호출자 오류나 연결 종료로 바꿉니다. kcp2k 고정 소스는 최대 크기 reliable 메시지가 수신 window 전체를 채운다고 경고합니다([`NetworkConnection.cs`](https://github.com/MirrorNetworking/Mirror/blob/c4f3739966e151f405be1762d33502794fd034ff/Assets/Mirror/Core/NetworkConnection.cs), [`KcpPeer.cs`](https://github.com/MirrorNetworking/Mirror/blob/c4f3739966e151f405be1762d33502794fd034ff/Assets/Mirror/Transports/KCP/kcp2k/highlevel/KcpPeer.cs), 조회 2026-10-11).
 - 한 연결에서 큰 데이터 조각(상태 설치)과 실시간 frame을 함께 보낼 때 어느 쪽도 굶기지 않습니다. 실시간을 먼저 채우고 조각은 여유가 있을 때만 보내면 실시간 배출이 계속되는 동안 조각이 끝내 들어가지 못해 로그인·전환의 상태 설치가 멈춥니다. 조각이 거절된 연결에서는 그 뒤 admit한 실시간 바이트에 상한을 두고, 공유 송신 풀에서는 연결별 slot 예약 합계가 풀 전체를 차지하지 않게 하며 순회 시작점을 연결별로 회전합니다. 보장은 경과 시간이 아니라 scheduler가 admit한 양과 "조건이 처음 충족되는 호출에 큐잉"으로 서술합니다.
 - 전송 열화 시험은 설정값이 아니라 실제로 발생한 교란(비인접 중복·재정렬 등)을 기록해 증거로 삼습니다. 지연이 송신 간격보다 짧으면 설정한 reorder가 관측되지 않을 수 있고, TCP 경로에서는 wire 재정렬이 아니라 순서 보장 뒤의 정체/몰림으로 나타납니다([tc-netem](https://man7.org/linux/man-pages/man8/tc-netem.8.html)). 범위 주장은 [측정과 검증의 범위](/development/runtime-diagnostics.md#측정과-검증의-범위)를 따릅니다.
+- 읽기를 멈춘 WebSocket 접속은 애플리케이션 송신 큐의 길이나 나이로 바로 찾을 수 없습니다. 메시지가 작으면 커널 송수신 버퍼가 먼저 받아 주어, 초당 약 262바이트를 보내는 서버에서 큐가 늘기까지 약 0.5MB(계산상 약 30분)가 흡수됐습니다(macOS 루프백, axum 0.8.9, 2026-12-22 실측). 같은 연결의 데이터 뒤에 전달되는 프로토콜 Ping의 응답 시간이나 상대가 돌려주는 마지막 순번으로 판정합니다.
+- Rust `tungstenite` 0.29(axum 0.8.9의 `ws`)의 `read_buffer_size` 기본값 128KiB는 접속마다 실제 메모리를 차지합니다. 접속 5,000개의 서버 RSS가 4KiB 설정에서 86MiB, 기본값에서 694MiB였습니다(2026-12-22 실측). 수신 메시지가 작은 서버는 `WebSocketUpgrade::read_buffer_size`로 줄입니다.
 
 ## 모바일 경로 전환과 연결 복구
 
