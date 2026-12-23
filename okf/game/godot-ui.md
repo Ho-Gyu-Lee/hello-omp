@@ -28,6 +28,8 @@ timestamp: 2026-11-13T00:00:00Z
 - **인스턴스의 `layout_mode = 0` (4.8 실측, 2026-12-13):** 부모 `.tscn`이 Control 장면 인스턴스 노드에 `layout_mode = 0`(Position)을 덮어쓰면 하위 장면 루트에 저장한 앵커(예: 가운데 0.5와 ±offset)가 크기만 남긴 채 왼쪽 위(앵커 0, offset 0부터 크기까지)로 바뀌어 창이 엉뚱한 자리에 뜹니다. 같은 노드 블록에서 `layout_mode = 0` 뒤에 앵커를 쓴 일반 노드는 그대로입니다. 앵커로 배치하는 인스턴스 루트는 `layout_mode = 1`로 두고 실제 rect로 확인합니다.
 - **캡처 배율 (4.7.2 관찰, 2026-10-12):** 창 크기를 여러 번 바꾼 실제 창에서 `root.get_texture().get_size()`는 854×480이었지만 `root.size`와 `get_image()` 캡처는 1280×720이었습니다. 배율은 캡처 이미지 크기 ÷ `get_visible_rect().size`로 구하며, 1보다 작으면 얇은 선 폭 차이가 같은 픽셀로 그려질 수 있어 1:1 `SubViewport`에서 재거나 한계를 보고합니다.
 
+- **`RichTextLabel` 마지막 문단 바꾸기(4.8 실측):** `remove_paragraph(마지막)` 뒤에 `add_text`로 바로 쓰면 앞 문단에 붙어 문단 수가 줄고, 되풀이하면 앞줄까지 지웁니다. `\n`을 먼저 넣으면 문단 수는 맞지만 빈 줄바꿈이 쌓입니다. `push_paragraph`로 새 문단을 열고 쓴 뒤 `pop`합니다. `get_parsed_text()`만 비교하면 드러나지 않으므로 `get_paragraph_count()`도 함께 검사합니다.
+
 ## 폰트·문자열
 
 - **한글 폰트 (4.7.2):** 기본 프로젝트 폰트(Open Sans SemiBold)에는 한글이 없고(`has_char` false 확인) `allow_system_fallback` 기본값 때문에 한글이 OS 글꼴로 대체되어 플랫폼마다 글꼴·폭이 달라지며, 공식 문서는 Android의 시스템 글꼴 로딩을 신뢰할 수 없다고 적습니다. 한글·라틴을 함께 가진 폰트를 번들해 Theme 기본 폰트나 `gui/theme/custom_font`로 지정하고 `has_char`로 확인합니다. [Godot 폰트](https://docs.godotengine.org/en/4.7/tutorials/ui/gui_using_fonts.html)
