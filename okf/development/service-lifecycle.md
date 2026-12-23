@@ -3,7 +3,7 @@ type: Checklist
 title: 서비스 영속성·생존 감시·프로세스와 소유권 수명
 description: 내구 확인·grpc-go·AWS NLB·Karpenter 드레인의 종료 계약, identity 결속 이전, 생존 감시와 장애 반응, pidfd·flock 잠금 파일·컨테이너·Windows 감독의 확인된 함정, 소유권 fencing과 멱등 키 보존 기간의 기준과, 대규모 상태·부하 서비스 운영 설계의 참조 사례(DeepSeek 추론 배포 Q&A)입니다.
 tags: [development, server, persistence, heartbeat, process, pidfd, container, fencing, lifecycle]
-timestamp: 2026-12-10T00:00:00Z
+timestamp: 2026-12-24T00:00:00Z
 ---
 
 # 서비스 영속성·생존 감시·프로세스와 소유권 수명
@@ -29,7 +29,7 @@ timestamp: 2026-12-10T00:00:00Z
   - 직접 `fork`한 자식은 부모가 pidfd를 확보한 뒤에만 작업을 실행하게 한다. 미회수 좀비는 PID가 재사용되지 않지만 `SIGCHLD=SIG_IGN`·`SA_NOCLDWAIT`·다른 회수 경로(다른 스레드의 `wait`, 비동기 시그널 핸들러)가 하나라도 있으면 이 보장이 깨지므로([pidfd_open](https://man7.org/linux/man-pages/man2/pidfd_open.2.html)) 그 경우 `clone`의 `CLONE_PIDFD`로 자식과 pidfd를 함께 만든다(man-pages 6.19, 확인 2026-10-15).
   - 기존 프로세스를 나중에 포착할 때 `/proc`의 [starttime은 clock tick 단위](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)라 고유 실행 세대가 아니다. 자기 launch의 제어 채널에서 얻은 새 세대 식별·실제 부모 관계 같은 독립된 근거로 검증하고 발견한 대상의 값을 기대값으로 다시 채택하지 않는다. 협력하는 도구의 동일성 계약이지 악성 동일 UID 프로세스에 대한 샌드박스가 아니다.
 - [ ] 소유자 기록 파일(`wx` 배타 생성 + pid·시작 시각)로 잠그는 방식에서 죽은 소유자의 잠금을 치우는 단계는 판정(소유자 생존 조회)과 제거(이름 바꾸기·삭제) 사이에 다른 대기자가 이미 치우고 새 잠금을 만들 수 있다. 대기자마다 따로 판정하고 치우면 막 생긴 정상 잠금까지 치워 여러 프로세스가 동시에 소유자가 된다(Windows Bun, 대기자 셋이 0.2초 안에 모두 잠금을 얻은 실측: 2026-12-14). 치우는 단계를 또 다른 배타 파일로 직렬화해도 그 파일의 보유자가 죽으면 같은 회수 경합이 그 파일로 옮겨 갈 뿐이다. 프로세스가 죽으면 OS가 푸는 잠금을 쓰고, 파일은 보유자 표시로만 둔다. Windows 이름 있는 뮤텍스는 보유 스레드가 끝나면 다음 대기자가 `WAIT_ABANDONED`로 소유권을 받는다([WaitForSingleObject](https://learn.microsoft.com/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject)). 소유권이 스레드에 묶이므로 획득·해제를 같은 스레드에서 하고(Bun의 JS 주 스레드는 `await` 뒤에도 같다), 보유자를 강제 종료하면 대기자가 다음 폴링에서 넘겨받는 것을 Bun FFI로 확인했다(2026-12-14). Linux `flock`은 아래 항목의 제약을 따른다.
-- [ ] `flock` 잠금은 경로가 아니라 열린 파일 description에 걸리고, `LOCK_UN`을 호출하거나 같은 open file description을 참조하는 모든 descriptor가 닫히면 풀린다([flock(2)](https://man7.org/linux/man-pages/man2/flock.2.html), man-pages 6.19). 남은 잠금을 잠금 파일 삭제로 복구하면 기존 보유자는 지워진 파일의 잠금을 계속 쥐고, 새 프로세스는 같은 경로에 새로 생긴 파일을 잠가 두 프로세스가 동시에 소유자가 된다(WSL2 커널 6.18 실측, 확인 2026-10-28). 잠금 파일은 지우지 않는다. 보유자 인스턴스(위 pidfd·실행 세대)로 생존을 확인한 뒤 그 보유자를 멈추거나 회수해서 잠금을 풀고, 판정할 수 없으면 잠금을 유지한다.
+- [ ] `flock` 잠금은 경로가 아니라 열린 파일 description에 걸리고, `LOCK_UN`을 호출하거나 같은 open file description을 참조하는 모든 descriptor가 닫히면 풀린다([flock(2)](https://man7.org/linux/man-pages/man2/flock.2.html), man-pages 6.19). 남은 잠금을 잠금 파일 삭제로 복구하면 기존 보유자는 지워진 파일의 잠금을 계속 쥐고, 새 프로세스는 같은 경로에 새로 생긴 파일을 잠가 두 프로세스가 동시에 소유자가 된다(WSL2 커널 6.18 실측, 확인 2026-10-28). 잠금 파일은 지우지 않는다. 보유자 인스턴스(위 pidfd·실행 세대)로 생존을 확인한 뒤 그 보유자를 멈추거나 회수해서 잠금을 풀고, 판정할 수 없으면 잠금을 유지한다. Windows에서 OMP bash의 내장 `flock`과 WSL의 `flock`은 `/mnt/c`의 같은 파일을 잠가도 서로를 막지 않는다(OMP 19.8.11·WSL2 실측, 2026-12-24). 두 환경의 빌드를 한 잠금으로 줄 세우려면 한쪽 환경의 `flock`으로 양쪽 명령을 감싼다(예: Windows 쪽 `flock <파일> wsl …`).
 - [ ] 검토·승인 뒤 실행하는 영속 데이터 이전 작업은 검토한 입력을 실행별 불변 manifest로 고정하고 검토 근거에 manifest 해시를 포함한다. 확인된 공유 설정 파일을 하위 helper가 다시 읽게 두면 검토 대기 중 바뀐 다른 DB·원본·namespace를 건드릴 수 있다.
 
 ## 컨테이너 이전과 실행 이미지
