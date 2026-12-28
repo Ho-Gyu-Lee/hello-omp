@@ -100,7 +100,7 @@ OMP는 서버 명령이 해석되고(프로젝트 로컬 bin을 먼저, 그다�
 | `/interview [대상]` | 기능·설계를 결정 트리로 끝까지 정렬한다. 질문마다 추천 답을 붙이고, 확정된 용어·결정은 프로젝트 문서에 남긴다. 이해가 맞았다고 확인하기 전에는 구현하지 않는다. |
 | `/arch-review [범위]` | 다음 변경을 어렵게 만드는 구조 마찰(얕은 모듈·소유 경계 누수·같은 지식의 중복 구현·테스트하기 어려운 곳)을 찾아 후보만 보고한다. 코드는 사용자가 고른 후보만 이후에 고친다. |
 | `/project-map`, `/project-map status` | 프로젝트 책임·상태·할 일 지도를 만들거나 갱신한다. `status`는 읽기 전용. 기준은 [프로젝트 지도와 작업 동기화](okf/project-navigation.md)와 [화면 설계](okf/project-map-design.md). |
-| `/cleanup`, `/cleanup preview`, `/cleanup all` | 작업 산출물을 목록·승인 기반으로 정리한다. `.omp-artifacts/<작업-ID>/` 작업 폴더는 폴더 단위로 승인받아 통째로 지우고, 그 밖의 파일·외부 경로·설정 원복·리소스 종료는 생성 근거로 항목마다 판정한다. `all`은 탐색 확대일 뿐 전체 삭제 승인이 아니다. 정본은 [`commands/cleanup.md`](commands/cleanup.md). |
+| `/cleanup`, `/cleanup preview`, `/cleanup all` | 작업 산출물을 목록·승인 기반으로 정리한다. `.omp-artifacts/<작업-ID>/`와 `<홈>/omp-work/<짧은 이름>/` 작업 폴더는 폴더 단위로 승인받아 통째로 지우고, `all`은 그 밖에 흩어진 큰 폴더와 프로젝트의 정리 명령까지 한 표로 보인다. 그 밖의 파일·외부 경로·설정 원복·리소스 종료는 생성 근거로 항목마다 판정한다. `all`은 탐색 확대일 뿐 전체 삭제 승인이 아니다. 정본은 [`commands/cleanup.md`](commands/cleanup.md). |
 | `/skill:knowledge-sync` | 원격에 푸시된 지식·설정을 로컬 작업과 로컬 지식을 지키며 병합하고 setup을 실행한다. push·rebase는 하지 않는다. 적용 완료 기록은 설정 폴더의 `.knowledge-sync-applied.json`에 남기므로 작업 폴더를 지워도 다음 실행에 영향이 없다. |
 | `/skill:archify …` | 아키텍처·흐름을 인터랙티브 HTML 다이어그램으로 만든다. 일반 작업에서 HTML을 자동 생성하지 않는다. |
 | (자동) `goldfish-review` | 설계 선택이 결과를 좌우하는 작업([워크플로](okf/workflow.md#독립-검토-시점과-최종-응답): 여러 모듈 새 기능 통합, 버전 이식, 되돌리기 비싼 미결 대안)이면 에이전트가 지시 없이 사용한다. 짧은 설계 문서를 대화 맥락이 없는 `design-reviewer`가 검토하며 기본은 한 단계, 재검토는 1회까지다. 한 가지 목적의 스크립트·한 지점 수정에는 쓰지 않지만, 되돌리기 비싼 설계 선택이 남으면 작업 형태와 무관하게 쓰고 상위 모델 지정(Opus max·Fable)이 이를 대신하지 않는다. 직접 부를 때는 `/skill:goldfish-review`(사용자가 요청하면 전체 경로). 출처는 [Elephant-Goldfish Model](skills/goldfish-review/UPSTREAM.md). |
