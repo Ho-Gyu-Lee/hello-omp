@@ -72,10 +72,10 @@ if (-not (Get-Command bun -ErrorAction SilentlyContinue))
     exit 1
 }
 
-& omp config get task.capEffortAtParent | Out-Null
+& omp config get media.enabled | Out-Null
 if ($LASTEXITCODE -ne 0)
 {
-    Write-Error "omp 19.8.7 or newer is required (task.capEffortAtParent setting missing)"
+    Write-Error "omp 19.9.0 or newer is required (media.enabled setting missing)"
     exit 1
 }
 

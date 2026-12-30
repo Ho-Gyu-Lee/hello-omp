@@ -64,9 +64,9 @@ then
     exit 1
 fi
 
-if ! omp config get task.capEffortAtParent >/dev/null
+if ! omp config get media.enabled >/dev/null
 then
-    echo "ERROR: omp 19.8.7 or newer is required (task.capEffortAtParent setting missing)" >&2
+    echo "ERROR: omp 19.9.0 or newer is required (media.enabled setting missing)" >&2
     exit 1
 fi
 

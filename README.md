@@ -60,7 +60,7 @@ OMP 19.0.1에서 task 서브에이전트는 `AGENTS.md`를 상속하지 않고 r
 
 ## 사용
 
-전제: **OMP 19.8.8 이상**(이 설정의 역할·모델·도구 계약을 확인한 버전이며, setup이 강제하는 최저선은 `task.capEffortAtParent`·`model-instructions/`를 지원하는 19.8.7이다), **Bun 1.2.21 이상**(`validate-okf.ts`가 `Bun.YAML` 사용)이 PATH에 있어야 한다. setup은 자동 업그레이드하지 않는다. 교차 provider fallback을 쓰려면 두 provider의 유효 인증이 필요하다([구독과 인증의 경계](okf/agents/guide.md#구독과-인증의-경계)).
+전제: **OMP 19.9.0 이상**(`media.enabled`를 지원하는 첫 버전이며 이보다 낮으면 setup이 사전 점검에서 중단한다. 역할·모델 계약은 19.8.8에서 확인했다), **Bun 1.2.21 이상**(`validate-okf.ts`가 `Bun.YAML` 사용)이 PATH에 있어야 한다. setup은 자동 업그레이드하지 않는다. 교차 provider fallback을 쓰려면 두 provider의 유효 인증이 필요하다([구독과 인증의 경계](okf/agents/guide.md#구독과-인증의-경계)).
 
 ```sh
 # macOS / Linux
@@ -78,7 +78,7 @@ sh setup.sh
 
 비동기 advisor는 작업 중 위험·과잉 절차 감시용으로 켜 둔다(`advisor.enabled=true`). 독립 검토를 대신하지 않는다([워크플로](okf/workflow.md#독립-검토-시점과-최종-응답)). 최종 답변 뒤에 온 advisor 지적을 받아 이어 쓰는 답변이 앞 답변을 대체하는 통합 최종본이 되도록 `extensions/AdvisorFinalAnswer.js`가 그 요청의 모델 입력에만 형식 지침을 붙인다. 같은 지침을 상시 지침(`rules/AGENTS.md`)에 두었을 때는 긴 세션에서 지켜지지 않은 사례가 있었다.
 
-이미지 생성 도구는 켜 두고(`generate_image.enabled=true`) `image` 역할을 구독 경로의 `openai-codex/gpt-image-2`로 고정하며 fallback을 두지 않는다. API 과금 경로로 자동 전환되지 않게 하려는 것으로, 이유와 한계는 [에이전트 가이드](okf/agents/guide.md#현재-배정의-이유)를 본다.
+`eval`의 미디어 생성은 켜 두고(`media.enabled=true`, OMP 19.9.0에서 `generate_image.enabled`를 대신한다) `image` 역할을 구독 경로의 `openai-codex/gpt-image-2`로 고정하며 fallback을 두지 않는다. API 과금 경로로 자동 전환되지 않게 하려는 것으로, 이유와 한계는 [에이전트 가이드](okf/agents/guide.md#현재-배정의-이유)를 본다.
 
 ## 언어 서버(LSP)
 
@@ -109,7 +109,7 @@ OMP는 서버 명령이 해석되고(프로젝트 로컬 bin을 먼저, 그다�
 
 ## 배포 순서 (setup이 수행)
 
-사전 점검(하나라도 걸리면 설정을 바꾸기 전에 중단): `omp`·`bun` PATH, `task.capEffortAtParent` 지원(OMP 19.8.7 이상), `<configdir>`가 레포 루트와 다른지, `deploy-skills.ts --check`(OKF·스킬 경로 겹침), `deploy-okf.ts --check`(로컬 지식 검증·이전 setup의 삭제 감지·레거시 이관 충돌·생성할 `okf-*` 규칙 이름이 개념끼리 겹치거나 `okf_source` 없는 사용자 규칙(`.md`·`.mdc`)과 겹치는지·`rules` 디렉터리나 `okf-*` 규칙이 링크인지), `setup-lsp.ts --check`(`config/lsp.json` 서버 정의 형식, `lsp-languages.json` 값, `<configdir>/.lsp.yml`이 관리본인 일반 파일인지).
+사전 점검(하나라도 걸리면 설정을 바꾸기 전에 중단): `omp`·`bun` PATH, `media.enabled` 지원(OMP 19.9.0 이상), `<configdir>`가 레포 루트와 다른지, `deploy-skills.ts --check`(OKF·스킬 경로 겹침), `deploy-okf.ts --check`(로컬 지식 검증·이전 setup의 삭제 감지·레거시 이관 충돌·생성할 `okf-*` 규칙 이름이 개념끼리 겹치거나 `okf_source` 없는 사용자 규칙(`.md`·`.mdc`)과 겹치는지·`rules` 디렉터리나 `okf-*` 규칙이 링크인지), `setup-lsp.ts --check`(`config/lsp.json` 서버 정의 형식, `lsp-languages.json` 값, `<configdir>/.lsp.yml`이 관리본인 일반 파일인지).
 
 1. **설정:** `config/settings.conf`의 키를 `omp config set`으로 적용한다.
 2. **글로벌 룰:** `rules/AGENTS.md`·`rules/RULES.md`·`rules/WATCHDOG.md`·`rules/PERSONALITY.md`·`rules/TITLE_SYSTEM.md` → `<configdir>/`(각 기존 파일은 최초 1회 `.bak`). `AGENTS.md`·`RULES.md`의 자리표시자 `__OKF_DIR__`(배포본)·`__OKF_SOURCE_DIR__`(소스)를 절대경로로 바꾼다. 다른 자리표시자는 없으므로 레포 루트가 필요하면 `__OKF_SOURCE_DIR__/..`로 쓴다. `TITLE_SYSTEM.md`는 OMP가 일반 config base(기본 `~/.omp/agent`)에서 찾는다. OMP 18.18.7 이하에서는 `PI_CODING_AGENT_DIR`이 그 위치를 바꾸지 않아 이 변수로 격리 배포하면 제목 프롬프트가 적용되지 않고, 18.18.8부터는 그 위치도 이 변수를 따른다(설치본 `src/config.ts`와 18.20.0 실측, 확인 2026-11-13. `omp://config-usage.md`에는 이전 동작이 남아 있다). setup은 이 변수가 있으면 버전과 무관하게 경고한다. `ttsr/*.md` → `<configdir>/rules/`(같은 이름 덮어씀, `okf-*` 생성 규칙과 다른 이름). `model-instructions/*.md` → `<configdir>/model-instructions/`(같은 이름 덮어씀).
