@@ -1,9 +1,9 @@
 ---
 type: Checklist
 title: 런타임 진단·측정 범위·출하 진단
-description: 측정·검증이 증명하는 범위와 로그 수집·조회(Fluent Bit·CloudWatch Logs·OpenObserve·RDS 확장 모니터링), 쿠버네티스·Docker 관측, 연결 종료·Windows 덤프, 교체 allocator의 할당 도메인, 하이브리드 GPU의 프로세스별 어댑터·VRAM 확인에서 확인된 함정으로, 운영 로그·지표로 원인을 진단하거나 측정으로 결론을 내기 전에 읽습니다.
+description: 측정·검증이 증명하는 범위와 로그 수집·조회·알림(Fluent Bit·CloudWatch Logs·OpenObserve·Grafana·RDS 확장 모니터링), 쿠버네티스·Docker 관측, 연결 종료·Windows 덤프, 교체 allocator의 할당 도메인, 하이브리드 GPU의 프로세스별 어댑터·VRAM 확인에서 확인된 함정으로, 운영 로그·지표로 원인을 진단하거나 측정으로 결론을 내기 전에 읽습니다.
 tags: [development, diagnostics, memory, logging, crash, native-library, cost, cloudwatch, kubernetes, docker]
-timestamp: 2026-12-06T00:00:00Z
+timestamp: 2026-12-29T00:00:00Z
 ---
 
 # 런타임 진단·측정 범위·출하 진단
@@ -41,6 +41,8 @@ timestamp: 2026-12-06T00:00:00Z
 - [ ] OpenObserve v0.91.1(opensource)의 알림 목록·상세는 `/api/v2/{org}/alerts`이고 `/api/{org}/alerts`는 404입니다. `GET /api/{org}/alerts/destinations` 응답의 `url`·`metadata`에는 Slack webhook URL 같은 비밀이 원문으로 들어 있으므로 목록은 이름·유형만 골라 출력합니다. 알림 SQL에서는 서브쿼리 JOIN, `array_agg(...) FILTER`, `array_has`, `md5`, `regexp_like`, `histogram`이 동작했습니다(관찰 2026-11-09). 2026-09에 1.0이 나와 최신 정식판은 1.1.2이므로([릴리스](https://github.com/openobserve/openobserve/releases), 확인 2026-11-13) 1.x에서는 경로와 SQL 지원을 다시 확인합니다.
 - [ ] RDS PostgreSQL에서 `log_connections`가 꺼져 접속 기록이 없어도, 확장 모니터링이 켜져 있으면 CloudWatch Logs `RDSOSMetrics` 그룹의 인스턴스 스트림(`db-<리소스 ID>`) 샘플마다 `processList`에 클라이언트 backend가 `postgres: <user> <db> <host>(<port>) <state>` 이름으로 남습니다. 그 로그 그룹의 보존 기간 동안 DB 클라이언트 주소·사용자를 표본 간격 단위로 귀속할 수 있으므로 "접속 기록 없음"으로 판정하기 전에 확인합니다. 표본 간격보다 짧은 세션은 빠지므로 부재 주장은 그 간격 이상 세션으로 한정합니다. 확장 모니터링 지표의 보존 기간은 기본 30일이고 `RDSOSMetrics` 로그 그룹의 보존 설정으로 바뀌며([확장 모니터링 개요](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_Monitoring.OS.overview.html), 확인 2026-11-13), 표본 간격은 인스턴스 설정값입니다(2026-11에 관측한 인스턴스는 1분). `get-log-events`로 읽으면 Logs Insights 스캔 비용이 들지 않습니다.
 - [ ] MySQL 8.0 계열(Aurora MySQL 3 포함)은 감사 로그와 general log가 꺼져 있던 구간의 정상 접속·종료를 남기지 않습니다. 오류 로그에는 `log_error_verbosity`가 3일 때 Note 수준의 비정상 종료(`MY-010914` Aborted connection)와 인증 거부(`MY-010926` Access denied)만 사용자·호스트와 함께 남으므로([통신 오류와 비정상 종료](https://dev.mysql.com/doc/refman/8.0/en/communication-errors.html), [Percona: 로그인 시도 감사](https://www.percona.com/blog/auditing-login-attempts-in-mysql-and-mariadb/), 확인 2026-11-13) 이 줄로 접속한 클라이언트 목록을 완성하거나 "접속 없음"으로 판정하지 않습니다. 정상 접속은 감사 로그(Aurora MySQL은 `server_audit_events`에 `CONNECT`)를 켠 시각부터만 셉니다.
+- [ ] Grafana 알림 규칙의 `noDataState`·`execErrState`를 `Alerting`으로 두면, 조회가 비거나 실패했을 때 새 문구를 만들지 않고 이미 있던 알림 인스턴스의 직전 평가 문구를 그대로 쓴 채 `Alerting (NoData)`·`Alerting (Error)`로 울립니다. 정상 상태에서 데이터 소스가 끊기면 "만료까지 60일"처럼 정상 값의 문구로 울리므로, 문구 템플릿의 정상 범위 분기에 조회 실패를 뜻하는 말을 넣습니다. `{{ if not $values.A }}` 분기는 기존 인스턴스가 없을 때만 쓰입니다. 그래서 시험은 처음부터 조회가 안 되는 상태가 아니라 정상 평가를 거친 뒤 끊는 순서로 합니다(Grafana 11.6.1과 Prometheus 3.5.0 로컬 실측 2026-12-29).
+- [ ] Prometheus 규칙에서 `up == 1`로 대상을 좁혀 지표 누락을 세면 수집에 실패한 대상은 누락으로도 `NoData`로도 잡히지 않습니다. 다른 대상의 시계열이 남아 있기 때문이므로, 대상 전체를 세려면 `up`을 값으로 거르지 않고 `unless on (instance)`의 왼쪽에 둡니다(같은 실측).
 
 ## 컨테이너·쿠버네티스 관측
 
