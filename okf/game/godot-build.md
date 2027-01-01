@@ -3,7 +3,7 @@ type: Concept
 title: godot-cpp 빌드·등록·디버깅·export와 실행 검증
 description: godot-cpp v10 핀의 빌드 옵션·manifest 매칭·hot reload, 시그널 반환값과 동기 콜백 재진입, macOS export, 프로젝트 설정·vendor 바이트, headless 검증 차이와 Windows 콘솔 래퍼 실행의 자원 측정 대상을 정리합니다.
 tags: [game, godot, cpp, gdextension, build, scons, export, headless]
-timestamp: 2026-12-12T00:00:00Z
+timestamp: 2027-01-01T00:00:00Z
 ---
 
 # godot-cpp 빌드·등록·디버깅·export와 실행 검증
@@ -12,7 +12,7 @@ timestamp: 2026-12-12T00:00:00Z
 
 ## API·ABI·툴체인 호환성
 
-- **v10 API 선택:** `scons api_version=4.7`처럼 명시하거나 프로젝트의 `SConscript("godot-cpp/SConstruct", {"api_version": "4.7"})`에서 지정하며, 바인딩 버전 `10.0.0`을 `api_version`에 넣지 않습니다. 이 핀이 받는 값은 `4.3`~`4.7`이고 `custom_api_file`도 없이 생략하면 `'api_version' must be provided` 오류로 빌드가 멈춥니다. (`README.md`, `tools/godotcpp.py`)
+- **v10 API 선택:** `scons api_version=4.7`처럼 명시하거나 프로젝트의 `SConscript("godot-cpp/SConstruct", {"api_version": "4.7"})`에서 지정하며, 바인딩 버전(`10.0.1` 등)을 `api_version`에 넣지 않습니다. 받는 값은 10.0.0이 `4.3`~`4.7`, 10.0.1이 `4.3`~`4.8`이고 `custom_api_file`도 없이 생략하면 `'api_version' must be provided` 오류로 빌드가 멈춥니다. (`README.md`, `tools/godotcpp.py`)
 - **커스텀 엔진:** 대상 editor의 `godot --dump-extension-api`로 만든 JSON을 `custom_api_file`로 지정하며 이 옵션이 `api_version`보다 우선합니다(`tools/godotcpp.py`). SCons 문서는 JSON이 실행 파일 디렉터리에 생성된다고 적지만 [4.7 CLI 참조](https://docs.godotengine.org/en/4.7/tutorials/editor/command_line_tutorial.html)는 현재 디렉터리라고 적으므로 실제 위치를 확인해 절대 경로로 넘깁니다.
 - **C++:** 이 핀은 C++17 플래그를 설정하고 예외 처리를 기본 비활성화합니다. (`tools/common_compiler_flags.py`)
 
